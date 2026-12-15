@@ -461,6 +461,7 @@ function reply(t){bubble(t);const m=t.toLowerCase();if(m==='call / whatsapp'){sa
 function openChat(){document.getElementById('chat').classList.add('open');document.getElementById('chat-open').style.display='none';if(!messages.children.length)say('Hello! Welcome to Malti Marriage Hall & Banquet. What would you like to know? ',MENU);if(innerWidth>700)setTimeout(()=>document.getElementById('chatInput').focus(),200)}
 function closeChat(){document.getElementById('chat').classList.remove('open');document.getElementById('chat-open').style.display='block'}
 document.getElementById('chatForm').addEventListener('submit',e=>{e.preventDefault();const input=document.getElementById('chatInput'),t=input.value.trim();if(!t)return;input.value='';reply(t)});
+  
 </script>
 </body>
 </html>
