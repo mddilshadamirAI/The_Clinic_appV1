@@ -1167,14 +1167,7 @@ const MENU=['Plan my event','Setup & capacity guide','Events we host','Facilitie
 
 const ABT='Devpati Mandapam is a newly launched, signature marriage and banquet destination in Naya Tola Madhopur, Bakhtiyarpur (Bihar 803212). Designed with cascading crystal chandeliers, lustrous marble-patterned flooring, and spacious seating, it offers a grand yet welcoming setting for milestone celebrations.';
 const EVT='We host Weddings & Tilak ceremonies, Engagement & Ring ceremonies, Wedding Receptions, Birthday & Anniversary celebrations, Family Gatherings, and Social or Corporate events.';
-const FAC='• Expansive indoor banquet hall with crystal chandeliers
-• Lustrous marble-patterned flooring & contemporary lighting
-• Regal stage & traditional mandap setup
-• Spacious, comfortable seating for elders and families
-• Free on-site parking lot
-• Wheelchair-accessible entrance & parking
-• Spotless restrooms, including gender-neutral facilities
-• Cooperative, attentive hospitality staff';
+const FAC=['• Expansive indoor banquet hall with crystal chandeliers','• Lustrous marble-patterned flooring & contemporary lighting','• Regal stage & traditional mandap setup','• Spacious, comfortable seating for elders and families','• Free on-site parking lot','• Wheelchair-accessible entrance & parking','• Spotless restrooms, including gender-neutral facilities','• Cooperative, attentive hospitality staff'].join('\n');
 const LOC='We are located at Naya Tola Madhopur, Bakhtiyarpur, Bihar 803212 — easily accessible from Bakhtiyarpur Junction and NH-31. You can also view live directions on the Google Map at the bottom of this page.';
 const HRS='Office & site visit hours: Monday to Friday and Sunday, 8:00 AM – 6:00 PM. Calling or messaging on +91 91100 45656 beforehand ensures our manager is ready to give you a personal tour.';
 const RB=['Discuss on WhatsApp','Call +91 91100 45656','Plan my event','Main menu'];
@@ -1215,9 +1208,7 @@ const KB=[
    ans:()=>'For bridal/groom preparation rooms and nearby guest accommodation details, please speak with our coordinator on '+PH1+' so we can arrange everything smoothly.',
    opts:RB},
   {re:/\b(wedding|shaadi|vivah|tilak|engagement|ring|sagai|reception|birthday|anniversar|party|function|corporate|family|event)\b/i,
-   ans:()=>EVT+'
-
-Would you like me to help put together a quick event enquiry?',
+   ans:()=>EVT+'\n\nWould you like me to help put together a quick event enquiry?',
    opts:['Plan my event','Setup & capacity guide','Main menu']},
   {re:/\b(availab|vacan|free date|auspicious|muhurat|lagan|date|khali)\b/i,
    ans:()=>'Date availability updates daily during the wedding and festive season. Share your preferred date with our team via WhatsApp or call '+PH1+' for instant confirmation.',
@@ -1232,10 +1223,7 @@ Would you like me to help put together a quick event enquiry?',
    ans:()=>'Devpati Mandapam holds a 5.0 ★ rating on Google across 26 verified guest reviews — praised for modern lighting, spotless cleanliness, spacious seating, elegant decor, and cooperative staff.',
    opts:['Plan my event','Facilities & access','Main menu']},
   {re:/\b(contact|phone|number|call|whatsapp|facebook|social|talk|manager)\b/i,
-   ans:()=>'You can reach our team directly:
-• Phone / WhatsApp: '+PH1+'
-• Facebook: Devpati Mandapam
-• Visit Hours: Mon–Fri & Sun, 8:00 AM – 6:00 PM',
+   ans:()=>['You can reach our team directly:','• Phone / WhatsApp: '+PH1,'• Facebook: Devpati Mandapam','• Visit Hours: Mon–Fri & Sun, 8:00 AM – 6:00 PM'].join('\n'),
    opts:['Discuss on WhatsApp','Call +91 91100 45656','Main menu']},
   {re:/\b(about|who|devpati|overview|tell me|new|special|why)\b/i,
    ans:()=>ABT,
