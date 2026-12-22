@@ -155,7 +155,33 @@ div[data-testid="stMetric"] {
 /* BMI gauge */
 .bmi-gauge { position: relative; height: 14px; border-radius: 999px; overflow: hidden;
     background: linear-gradient(90deg, #3b82f6 0 18%, #22c55e 18% 50%, #eab308 50% 75%, #ef4444 75% 100%); margin: 10px 0 4px 0; }
-.bmi-marker { position: absolute; top: -6px; width: 3px; height: 26px; background: #ffffff; box-shadow: 0 0 6px #fff; }
+.bmi-marker { position: absolute; top: -6px; width: 3px; height: 26px; background: #ffffff; box-shadow: 0 0 6px #fff;
+    animation: dropIn 0.6s cubic-bezier(.2,1.1,.4,1) both; }
+
+/* ---------- Motion & micro-interactions ---------- */
+@keyframes fadeInUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes dropIn { from { opacity: 0; top: -26px; } to { opacity: 1; top: -6px; } }
+@keyframes gradientShift { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+@keyframes pulseGlow { 0%,100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.35); } 50% { box-shadow: 0 0 0 10px rgba(239,68,68,0); } }
+@keyframes typingBlink { 0%,100% { opacity: .2; } 50% { opacity: 1; } }
+@keyframes floatIcon { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+
+.fade-in { animation: fadeInUp 0.5s ease both; }
+.hero { background-size: 200% 200%; animation: gradientShift 10s ease infinite, fadeInUp 0.6s ease both; }
+.emergency-banner.pulse { animation: pulseGlow 2s infinite; }
+.tile { animation: fadeInUp 0.5s ease both; transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
+.tile:hover { transform: translateY(-4px) scale(1.015); box-shadow: 0 10px 24px -10px rgba(45,212,191,0.35); }
+.tile .emoji { display:inline-block; animation: floatIcon 3s ease-in-out infinite; }
+.card { animation: fadeInUp 0.45s ease both; }
+.badge-red { animation: pulseGlow 2.2s infinite; }
+.typing-dot { display:inline-block; width:6px; height:6px; margin-right:3px; border-radius:50%; background:#2dd4bf; animation: typingBlink 1s infinite; }
+.typing-dot:nth-child(2) { animation-delay: .2s; }
+.typing-dot:nth-child(3) { animation-delay: .4s; }
+
+.stButton>button, .stDownloadButton>button {
+    transition: transform .12s ease, background-color .15s ease !important;
+}
+.stButton>button:active, .stDownloadButton>button:active { transform: scale(0.97) !important; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -668,6 +694,55 @@ TRIAGE_STYLE = {
     "Green": ("#22c55e", "🟢", "Manage at home, monitor"),
 }
 
+# ---------------------------------------------------------------------------------------
+# Local chatbot knowledge (no external API, no cost — pure rule-based matching over the
+# app's own data). Synonyms widen what a person can type and still be understood.
+# ---------------------------------------------------------------------------------------
+SYMPTOM_SYNONYMS = {
+    "Fever": ["fever", "temperature", "feeling hot", "running a temperature", "high temp"],
+    "Common Cold": ["cold", "runny nose", "blocked nose", "stuffy nose", "sneezing"],
+    "Cough": ["cough", "coughing", "dry cough", "wet cough"],
+    "Sore Throat": ["sore throat", "throat pain", "scratchy throat", "throat hurts"],
+    "Asthma Flare": ["asthma", "wheezing", "can't breathe well", "tight chest breathing"],
+    "Acidity / Heartburn": ["acidity", "heartburn", "acid reflux", "gerd"],
+    "Diarrhea": ["diarrhea", "diarrhoea", "loose motion", "loose motions", "loose stool"],
+    "Constipation": ["constipation", "can't poop", "hard stool", "not able to pass stool"],
+    "Bloating": ["bloating", "gas", "gassy", "stomach full of gas"],
+    "Nausea": ["nausea", "feel like vomiting", "feel sick", "queasy"],
+    "Headache": ["headache", "head pain", "head hurts", "my head hurts"],
+    "Muscle Pain": ["muscle pain", "sore muscles", "muscle ache", "body pain"],
+    "Back Pain": ["back pain", "backache", "lower back pain", "spine pain"],
+    "Migraine": ["migraine", "throbbing headache", "one sided headache"],
+    "Neck Stiffness": ["neck pain", "stiff neck", "neck stiffness"],
+    "Skin Rash": ["rash", "skin rash", "red spots", "itchy skin patch"],
+    "Acne": ["acne", "pimples", "breakout"],
+    "Dry Skin": ["dry skin", "flaky skin", "itchy dry skin"],
+    "Allergy": ["allergy", "allergic reaction", "itchy eyes sneezing"],
+    "Eye Strain": ["eye strain", "tired eyes", "eyes hurt from screen"],
+}
+
+# Phrases that should short-circuit straight to "this needs urgent attention," regardless
+# of any symptom keyword match.
+EMERGENCY_KEYWORDS = [
+    "chest pain", "can't breathe", "cannot breathe", "difficulty breathing",
+    "severe bleeding", "heavy bleeding", "unconscious", "unresponsive", "collapsed",
+    "stroke", "slurred speech", "face drooping", "numb one side", "numbness on one side",
+    "overdose", "poisoned", "poisoning", "severe allergic reaction", "anaphylaxis",
+    "blue lips", "seizure", "convulsion", "worst headache of my life",
+]
+
+SELF_HARM_KEYWORDS = [
+    "suicide", "suicidal", "kill myself", "want to die", "end my life", "self harm",
+    "self-harm", "hurting myself", "no reason to live",
+]
+
+CRISIS_RESOURCES = {
+    "iCall (India)": "+91 9152987821",
+    "Vandrevala Foundation (India, 24x7)": "1860-2662-345 / 1800-2333-330",
+    "KIRAN Mental Health Helpline (India, 24x7)": "1800-599-0019",
+    "AASRA": "+91 9820466726",
+}
+
 # ======================================================================================
 # 4. HELPERS
 # ======================================================================================
@@ -713,36 +788,51 @@ def render_bmi_gauge(bmi: float):
     )
 
 
+def _pdf_safe(text: str) -> str:
+    """Core PDF fonts (Helvetica) only support Latin-1. Strip anything they can't render
+    (emoji etc.) instead of crashing the whole report."""
+    return text.encode("latin-1", "ignore").decode("latin-1")
+
+
 def generate_pdf_bytes(title: str, lines: list) -> bytes:
-    """Build a simple, clean PDF report. Falls back gracefully if fpdf2 is unavailable."""
+    """Build a simple, clean PDF report. Returns None (never raises) if fpdf2 is
+    unavailable or generation fails for any reason, so the app can fall back to a
+    plain-text download instead of crashing."""
     if not HAS_FPDF:
         return None
-    pdf = FPDF()
-    pdf.add_page()
-    pdf.set_font("Helvetica", "B", 16)
-    pdf.set_text_color(13, 148, 136)
-    pdf.cell(0, 12, title, ln=True)
-    pdf.set_draw_color(13, 148, 136)
-    pdf.line(10, pdf.get_y(), 200, pdf.get_y())
-    pdf.ln(6)
-    pdf.set_text_color(30, 41, 59)
-    pdf.set_font("Helvetica", "", 11)
-    for line in lines:
-        if line.startswith("## "):
-            pdf.ln(3)
-            pdf.set_font("Helvetica", "B", 13)
-            pdf.set_text_color(13, 148, 136)
-            pdf.multi_cell(0, 8, line.replace("## ", ""))
-            pdf.set_font("Helvetica", "", 11)
-            pdf.set_text_color(30, 41, 59)
-        else:
-            pdf.multi_cell(0, 7, line)
-    pdf.ln(6)
-    pdf.set_font("Helvetica", "I", 9)
-    pdf.set_text_color(120, 120, 120)
-    pdf.multi_cell(0, 6, "Generated by Clinical Tool. This report is for general information only and "
-                         "is not a medical diagnosis. Always consult a licensed healthcare professional.")
-    return bytes(pdf.output(dest="S"))
+    try:
+        pdf = FPDF()
+        pdf.set_auto_page_break(auto=True, margin=15)
+        pdf.add_page()
+        pdf.set_font("Helvetica", "B", 16)
+        pdf.set_text_color(13, 148, 136)
+        pdf.cell(0, 12, _pdf_safe(title), new_x="LMARGIN", new_y="NEXT")
+        pdf.set_draw_color(13, 148, 136)
+        pdf.line(10, pdf.get_y(), 200, pdf.get_y())
+        pdf.ln(6)
+        pdf.set_text_color(30, 41, 59)
+        pdf.set_font("Helvetica", "", 11)
+        for line in lines:
+            safe_line = _pdf_safe(line) or " "
+            if safe_line.startswith("## "):
+                pdf.ln(3)
+                pdf.set_font("Helvetica", "B", 13)
+                pdf.set_text_color(13, 148, 136)
+                pdf.multi_cell(0, 8, safe_line.replace("## ", ""), new_x="LMARGIN", new_y="NEXT")
+                pdf.set_font("Helvetica", "", 11)
+                pdf.set_text_color(30, 41, 59)
+            else:
+                pdf.multi_cell(0, 7, safe_line, new_x="LMARGIN", new_y="NEXT")
+        pdf.ln(6)
+        pdf.set_font("Helvetica", "I", 9)
+        pdf.set_text_color(120, 120, 120)
+        pdf.multi_cell(0, 6, "Generated by Clinical Tool. This report is for general information only and "
+                             "is not a medical diagnosis. Always consult a licensed healthcare professional.",
+                       new_x="LMARGIN", new_y="NEXT")
+        output = pdf.output()
+        return bytes(output)
+    except Exception:
+        return None
 
 
 def specialist_search_links(spec: str, location: str):
@@ -757,7 +847,7 @@ def specialist_search_links(spec: str, location: str):
 def show_emergency_banner():
     numbers = " · ".join(f"{k}: **{v}**" for k, v in EMERGENCY_NUMBERS.items())
     st.markdown(
-        f"<div class='emergency-banner'>🚨 <b>In a medical emergency, do not use this app.</b> "
+        f"<div class='emergency-banner pulse'>🚨 <b>In a medical emergency, do not use this app.</b> "
         f"Call emergency services immediately. {numbers}</div>",
         unsafe_allow_html=True,
     )
@@ -773,6 +863,143 @@ def show_footer_disclaimer():
     )
 
 
+# ---------------------------------------------------------------------------------------
+# LOCAL CHATBOT ENGINE — entirely rule-based, runs in-process, zero external API calls
+# and zero running cost. It only ever answers from the app's own data above.
+# ---------------------------------------------------------------------------------------
+import difflib
+import re
+
+
+def _contains_any(text: str, phrases: list) -> bool:
+    return any(p in text for p in phrases)
+
+
+def match_symptom(user_text: str):
+    """Try to map free text to one of our known symptoms via synonyms, then fuzzy match."""
+    text = user_text.lower()
+    for symptom, synonyms in SYMPTOM_SYNONYMS.items():
+        if any(s in text for s in synonyms):
+            return symptom
+    # Fuzzy fallback against the raw symptom names themselves
+    words = re.findall(r"[a-zA-Z]+", text)
+    candidates = list(SYMPTOM_DIAGNOSTICS.keys())
+    for w in words:
+        close = difflib.get_close_matches(w, " ".join(candidates).lower().split(), n=1, cutoff=0.8)
+        if close:
+            for c in candidates:
+                if close[0] in c.lower():
+                    return c
+    return None
+
+
+def match_medicine(user_text: str):
+    text = user_text.lower()
+    for cat, info in MEDICINE_CATEGORIES.items():
+        for name in info["items"]:
+            # match on any individual drug name inside a combined "A / B" entry
+            for part in re.split(r"[/(),]", name):
+                part = part.strip().lower()
+                if len(part) > 3 and part in text:
+                    return name, info["items"][name], cat, info["rx"]
+    return None
+
+
+def generate_bot_reply(user_text: str) -> str:
+    text = user_text.lower().strip()
+
+    # 1) Self-harm / crisis check — always takes priority
+    if _contains_any(text, SELF_HARM_KEYWORDS):
+        resources = "\n".join(f"- **{k}**: {v}" for k, v in CRISIS_RESOURCES.items())
+        return (
+            "I'm really glad you told me this, and I want you to get support right now, not just "
+            "information from an app. If you are in immediate danger, please call emergency services "
+            f"({EMERGENCY_NUMBERS['National Emergency Number (India)']}) right away.\n\n"
+            f"You can also reach out to a crisis line any time:\n{resources}\n\n"
+            "You don't have to go through this alone — please reach out to one of these, or to someone "
+            "you trust, right now."
+        )
+
+    # 2) Emergency symptom check
+    if _contains_any(text, EMERGENCY_KEYWORDS):
+        return (
+            "🚨 **This sounds like it could be a medical emergency.** Please don't rely on this chat — "
+            f"call emergency services immediately ({EMERGENCY_NUMBERS['Ambulance (India)']} or "
+            f"{EMERGENCY_NUMBERS['National Emergency Number (India)']}), or get to the nearest emergency "
+            "room now. If someone is with you, ask them to stay with you until help arrives."
+        )
+
+    # 3) Greetings / small talk
+    if _contains_any(text, ["hello", "hi", "hey", "good morning", "good evening"]):
+        return ("Hi there! 👋 I'm your Clinical Tool assistant. Tell me a symptom you're experiencing "
+                "(e.g. \"I have a headache and sore throat\"), ask about a medicine, or ask which "
+                "specialist you should see.")
+    if _contains_any(text, ["thank", "thanks"]):
+        return "You're welcome! Take care of yourself — and see a doctor if anything feels serious. 💚"
+
+    # 4) BMI intent
+    if _contains_any(text, ["bmi", "my weight", "am i overweight", "body mass index"]):
+        return ("I can't calculate that in chat just yet — head over to **⚖️ BMI Calculator** in the "
+                "sidebar. It'll work out your BMI, show your healthy weight range, track your trend over "
+                "time, and let you download a PDF report.")
+
+    # 5) Doctor-finding intent
+    if _contains_any(text, ["doctor", "specialist", "which doctor", "who should i see", "clinic", "hospital"]):
+        return ("I can help point you to the right kind of specialist — open **🔍 Find a Doctor** in the "
+                "sidebar, choose your concern and city, and I'll suggest a specialist plus nearby search "
+                "links.")
+
+    # 6) Medicine lookup
+    med_match = match_medicine(text)
+    if med_match:
+        name, desc, cat, rx = med_match
+        rx_note = ("⚠️ This is typically a **prescription-only** medicine — please don't take it without "
+                   "a doctor's advice.") if rx else ("ℹ️ Often available over the counter, but still check "
+                   "the label and ask a pharmacist if you're unsure.")
+        return f"**{name}** ({cat})\n\n{desc}\n\n{rx_note}"
+
+    # 7) Symptom lookup (possibly several mentioned at once)
+    found = []
+    for symptom in SYMPTOM_DIAGNOSTICS:
+        if symptom.lower() in text:
+            found.append(symptom)
+    if not found:
+        single = match_symptom(text)
+        if single:
+            found.append(single)
+
+    if found:
+        replies = []
+        worst_triage = "Green"
+        for symptom in found[:3]:
+            data = SYMPTOM_DIAGNOSTICS[symptom]
+            if data["triage"] == "Red":
+                worst_triage = "Red"
+            elif data["triage"] == "Yellow" and worst_triage != "Red":
+                worst_triage = "Yellow"
+            dot = TRIAGE_STYLE[data["triage"]][1]
+            replies.append(
+                f"**{symptom}** {dot}\n"
+                f"- Self-care: {data['remedy'][:160]}{'…' if len(data['remedy']) > 160 else ''}\n"
+                f"- Commonly used OTC options: {data['medicine']}\n"
+                f"- ⚠️ Seek urgent care if: {data['urgency']}"
+            )
+        closing = ("\n\nThis looks urgent — please see a doctor promptly." if worst_triage == "Red" else
+                   "\n\nOpen **🩺 Symptom Checker** in the sidebar for the full guidance card, or "
+                   "**🔍 Find a Doctor** if you'd like a specialist recommendation.")
+        return "\n\n".join(replies) + closing
+
+    # 8) Fallback
+    return (
+        "I didn't quite catch that. I can help with:\n"
+        "- A symptom you're feeling (e.g. \"I have a fever and headache\")\n"
+        "- A medicine name (e.g. \"what is paracetamol for\")\n"
+        "- Finding the right specialist\n"
+        "- Pointing you to the BMI calculator\n\n"
+        "Try rephrasing, or use the sidebar to go straight to a specific tool."
+    )
+
+
 # ======================================================================================
 # 5. SESSION STATE
 # ======================================================================================
@@ -780,9 +1007,14 @@ if "bmi_history" not in st.session_state:
     st.session_state.bmi_history = []  # list of {"date": str, "weight": float, "bmi": float}
 if "active_page" not in st.session_state:
     st.session_state.active_page = "Home"
+if "chat_messages" not in st.session_state:
+    st.session_state.chat_messages = [
+        {"role": "assistant", "content": "Hi! 👋 I'm your Clinical Tool assistant — ask me about a "
+                                          "symptom, a medicine, or which specialist to see."}
+    ]
 
-PAGES = ["Home", "Find a Doctor", "Medicine Database", "BMI Calculator", "Health Guidance", "Symptom Checker", "About"]
-PAGE_ICONS = ["house", "search", "capsule", "clipboard2-pulse", "heart-pulse", "activity", "info-circle"]
+PAGES = ["Home", "AI Assistant", "Find a Doctor", "Medicine Database", "BMI Calculator", "Health Guidance", "Symptom Checker", "About"]
+PAGE_ICONS = ["house", "chat-dots", "search", "capsule", "clipboard2-pulse", "heart-pulse", "activity", "info-circle"]
 
 # ======================================================================================
 # 6. SIDEBAR NAVIGATION
@@ -836,13 +1068,15 @@ def page_home():
     show_emergency_banner()
 
     tiles = [
+        ("💬", "AI Assistant", "Chat about a symptom, medicine, or specialist — free, built-in, instant."),
         ("🔍", "Find a Doctor", "Match your concern to the right specialist, instantly."),
         ("💊", "Medicine Database", "Look up common medicines, grouped by category."),
-        ("⚖️", "BMI Calculator", "Track your BMI over time with a downloadable report."),
+        ("⚖️", "BMI Calculator", "Track your BMI over time with a downloadable PDF report."),
         ("🥗", "Health Guidance", "Practical daily habits for chronic conditions."),
         ("🩺", "Symptom Checker", "Understand symptoms and know when to seek care."),
     ]
-    cols = st.columns(len(tiles))
+    cols = st.columns(3)
+    cols = cols + st.columns(3) if len(tiles) > 3 else cols
     for col, (emoji, label, desc) in zip(cols, tiles):
         with col:
             st.markdown(
@@ -905,6 +1139,54 @@ def page_find_doctor():
                 st.link_button("📍 Locate Nearby Clinics", maps_url, use_container_width=True)
             st.caption("These links open a regular web/maps search — always verify a clinic's credentials "
                        "and reviews independently before booking.")
+    show_footer_disclaimer()
+
+
+# ======================================================================================
+# 8B. PAGE: AI ASSISTANT (local, rule-based chatbot — no external API, no running cost)
+# ======================================================================================
+
+def page_chatbot():
+    st.markdown("## 💬 AI Health Assistant")
+    st.caption("A free, built-in assistant — it runs entirely inside this app "
+               "(no external AI service, no API cost) and answers only from the data in "
+               "this app's Symptom Checker and Medicine Database.")
+    show_emergency_banner()
+
+    for msg in st.session_state.chat_messages:
+        with st.chat_message(msg["role"], avatar="🩺" if msg["role"] == "assistant" else "🧑"):
+            st.markdown(msg["content"])
+
+    prompt = st.chat_input("Describe a symptom, ask about a medicine, or ask which doctor to see…")
+    if prompt:
+        st.session_state.chat_messages.append({"role": "user", "content": prompt})
+        with st.chat_message("user", avatar="🧑"):
+            st.markdown(prompt)
+
+        with st.chat_message("assistant", avatar="🩺"):
+            placeholder = st.empty()
+            placeholder.markdown("<span class='typing-dot'></span><span class='typing-dot'></span>"
+                                  "<span class='typing-dot'></span>", unsafe_allow_html=True)
+            reply = generate_bot_reply(prompt)
+
+            def _stream():
+                import time
+                words = reply.split(" ")
+                buffer = ""
+                for w in words:
+                    buffer += w + " "
+                    yield w + " "
+                    time.sleep(0.012)
+
+            placeholder.empty()
+            st.write_stream(_stream())
+
+        st.session_state.chat_messages.append({"role": "assistant", "content": reply})
+
+    if st.button("🗑️ Clear conversation"):
+        st.session_state.chat_messages = st.session_state.chat_messages[:1]
+        st.rerun()
+
     show_footer_disclaimer()
 
 
@@ -1011,6 +1293,9 @@ def page_bmi():
         m3.metric("Healthy weight range", f"{lo_kg}–{hi_kg} kg")
 
         render_bmi_gauge(bmi)
+
+        if status == "Healthy":
+            st.balloons()
 
         st.markdown("#### Recommendations")
         for point in advice_list:
@@ -1161,6 +1446,7 @@ def page_about():
 # ======================================================================================
 PAGE_FUNCS = {
     "Home": page_home,
+    "AI Assistant": page_chatbot,
     "Find a Doctor": page_find_doctor,
     "Medicine Database": page_medicine_db,
     "BMI Calculator": page_bmi,
