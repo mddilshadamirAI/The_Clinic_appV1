@@ -1,84 +1,168 @@
-import streamlit as st
+"""
+CLINICAL TOOL
+A health information & self-triage companion.
+Built with Streamlit. Developed by Md Dilshad Amir.
+
+IMPORTANT: This application provides general health information only.
+It is NOT a diagnostic tool and does NOT replace a licensed clinician.
+"""
+
+import io
 import urllib.parse
+from datetime import date, datetime
 
-# --- 1. CONFIGURATION & THEME ---
+import streamlit as st
+
+try:
+    from streamlit_option_menu import option_menu
+    HAS_OPTION_MENU = True
+except ImportError:
+    HAS_OPTION_MENU = False
+
+try:
+    from fpdf import FPDF
+    HAS_FPDF = True
+except ImportError:
+    HAS_FPDF = False
+
+# ======================================================================================
+# 1. PAGE CONFIG
+# ======================================================================================
 st.set_page_config(
-    page_title="Clinical Tool",
-    page_icon="🏥",
-    layout="wide"
+    page_title="Clinical Tool | Health Companion",
+    page_icon="🩺",
+    layout="wide",
+    initial_sidebar_state="expanded",
 )
-st.sidebar.markdown("---")
-st.sidebar.markdown("👨‍💻 **Developed by Md Dilshad Amir**")
 
-# --- 2. PROFESSIONAL DARK UI (BLUISH-BLACK) ---
+# ======================================================================================
+# 2. DESIGN SYSTEM (CSS)
+# ======================================================================================
 st.markdown("""
-    <style>
-    /* 1. Global Background: Sophisticated Bluish-Green Gradient */
-    .stApp {
-        background: linear-gradient(135deg, #0f172a 0%, #115e59 100%);
-        color: #f8fafc;
-    }
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
-    /* 2. Sidebar: Deep Midnight Charcoal */
-    section[data-testid="stSidebar"] {
-        background: #020617 !important;
-        border-right: 1px solid #1e293b;
-    }
+html, body, [class*="css"]  { font-family: 'Inter', sans-serif; }
 
-    /* Sidebar Text: Ensure absolute white for high contrast */
-    section[data-testid="stSidebar"] p, 
-    section[data-testid="stSidebar"] div, 
-    section[data-testid="stSidebar"] label {
-        color: #ffffff !important;
-        font-weight: 500;
-    }
-
-    /* 3. Cards: White, high-contrast surface */
-    .content-card {
-        padding: 25px;
-        background: #ffffff;
-        border-radius: 12px;
-        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-        margin-bottom: 20px;
-        color: #1e293b; /* Dark text for readability */
-    }
-
-    /* 4. Headers: Deep Teal */
-    h1, h2, h3 {
-        color: #0d9488 !important;
-    }
-
-    /* 3. The "Annoying White" Parts: Now Charcoal Black */
-    .content-card, 
-    .stTextInput input, 
-    .stSelectbox div[data-baseweb="select"] {
-        background-color: #1e293b !important; /* Charcoal Black */
-        border: 1px solid #334155 !important;
-        color: #f1f5f9 !important; /* Light text for contrast */
-        border-radius: 12px !important;
-    }
-
-    /* 6. Buttons: High-contrast Teal */
-    .stButton>button {
-        background-color: #0d9488 !important;
-        color: white !important;
-        border: none !important;
-        border-radius: 6px !important;
-    }
-    .stButton>button:hover {
-        background-color: #0f766e !important;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.2);
-    }
-    /* Gives the list items more space and makes them look like a cohesive clinical guide */
-.content-card div {
-    margin-bottom: 8px !important;
-    line-height: 1.5;
+.stApp {
+    background: radial-gradient(circle at 15% 10%, #11423a 0%, #0f172a 45%, #06100f 100%);
+    color: #f1f5f9;
 }
-    
-    </style>
+
+/* Sidebar */
+section[data-testid="stSidebar"] {
+    background: #04070d !important;
+    border-right: 1px solid #1e293b;
+}
+section[data-testid="stSidebar"] * { color: #e2e8f0 !important; }
+
+/* Headings */
+h1, h2, h3 { color: #2dd4bf !important; font-weight: 800 !important; letter-spacing: -0.02em; }
+h4, h5 { color: #99f6e4 !important; font-weight: 700 !important; }
+
+/* Hero banner */
+.hero {
+    background: linear-gradient(120deg, rgba(13,148,136,0.25), rgba(15,23,42,0.1));
+    border: 1px solid rgba(45,212,191,0.25);
+    border-radius: 20px;
+    padding: 36px 40px;
+    margin-bottom: 24px;
+}
+.hero h1 { font-size: 2.4rem !important; margin-bottom: 4px; }
+.hero p { color: #cbd5e1; font-size: 1.05rem; margin: 0; }
+
+/* Generic glass card */
+.card {
+    background: rgba(30, 41, 59, 0.65);
+    backdrop-filter: blur(6px);
+    border: 1px solid rgba(148, 163, 184, 0.15);
+    border-radius: 16px;
+    padding: 22px 24px;
+    margin-bottom: 18px;
+    box-shadow: 0 8px 20px -8px rgba(0,0,0,0.5);
+    transition: transform .15s ease, border-color .15s ease;
+}
+.card:hover { transform: translateY(-2px); border-color: rgba(45,212,191,0.4); }
+.card p { color: #e2e8f0; line-height: 1.55; }
+
+/* Quick-link tiles on Home */
+.tile {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(148,163,184,0.18);
+    border-radius: 14px;
+    padding: 18px;
+    text-align: center;
+    height: 100%;
+}
+.tile:hover { border-color: #2dd4bf; }
+.tile .emoji { font-size: 2rem; }
+
+/* Badges */
+.badge { display:inline-block; padding: 3px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; letter-spacing:.02em; }
+.badge-red    { background: rgba(239,68,68,0.18);  color: #fca5a5; border: 1px solid rgba(239,68,68,0.4); }
+.badge-yellow { background: rgba(234,179,8,0.18);  color: #fde68a; border: 1px solid rgba(234,179,8,0.4); }
+.badge-green  { background: rgba(34,197,94,0.18);  color: #86efac; border: 1px solid rgba(34,197,94,0.4); }
+.badge-rx     { background: rgba(99,102,241,0.18); color: #c7d2fe; border: 1px solid rgba(99,102,241,0.4); }
+
+/* Emergency banner */
+.emergency-banner {
+    background: linear-gradient(90deg, rgba(239,68,68,0.22), rgba(239,68,68,0.05));
+    border-left: 5px solid #ef4444;
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin: 14px 0;
+}
+
+/* Disclaimer */
+.disclaimer {
+    font-size: 0.82rem;
+    color: #94a3b8;
+    border-top: 1px solid rgba(148,163,184,0.2);
+    padding-top: 10px;
+    margin-top: 10px;
+}
+
+/* Inputs */
+.stTextInput input, .stNumberInput input, .stDateInput input,
+.stSelectbox div[data-baseweb="select"], .stMultiSelect div[data-baseweb="select"] {
+    background-color: #1e293b !important;
+    border: 1px solid #334155 !important;
+    color: #f1f5f9 !important;
+    border-radius: 10px !important;
+}
+
+/* Buttons */
+.stButton>button, .stDownloadButton>button, .stLinkButton>a {
+    background-color: #0d9488 !important;
+    color: white !important;
+    border: none !important;
+    border-radius: 8px !important;
+    font-weight: 600 !important;
+    padding: 0.5rem 1.1rem !important;
+}
+.stButton>button:hover, .stDownloadButton>button:hover, .stLinkButton>a:hover {
+    background-color: #0f766e !important;
+}
+
+/* Metric */
+div[data-testid="stMetric"] {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(148,163,184,0.15);
+    border-radius: 14px;
+    padding: 10px 16px;
+}
+
+/* BMI gauge */
+.bmi-gauge { position: relative; height: 14px; border-radius: 999px; overflow: hidden;
+    background: linear-gradient(90deg, #3b82f6 0 18%, #22c55e 18% 50%, #eab308 50% 75%, #ef4444 75% 100%); margin: 10px 0 4px 0; }
+.bmi-marker { position: absolute; top: -6px; width: 3px; height: 26px; background: #ffffff; box-shadow: 0 0 6px #fff; }
+</style>
 """, unsafe_allow_html=True)
 
-# --- 3. DATA CONSTANTS ---
+# ======================================================================================
+# 3. DATA
+# ======================================================================================
+
 DISEASE_MAP = {
     "Fever / Flu / Cold": "General Physician",
     "Chest Pain / Heart Issues": "Cardiologist",
@@ -86,20 +170,29 @@ DISEASE_MAP = {
     "Diabetes / Thyroid / Hormones": "Endocrinologist",
     "Joint Pain / Bone Fracture": "Orthopedic Surgeon",
     "Anxiety / Stress / Mental Health": "Psychiatrist",
-    "High Blood Pressure": "Cardiologist"
+    "High Blood Pressure": "Cardiologist",
+    "Stomach / Digestive Issues": "Gastroenterologist",
+    "Eye Problems": "Ophthalmologist",
+    "Child Health": "Pediatrician",
+    "Pregnancy / Women's Health": "Gynecologist",
+    "Dental Issues": "Dentist",
 }
+
+# Conditions that should always nudge the user toward urgent/emergency care
+EMERGENCY_FLAGS = {"Chest Pain / Heart Issues"}
+
 SYMPTOM_DIAGNOSTICS = {
-    # --- RESPIRATORY ---
     "Fever": {
         "remedy": "Drink at least 8 to 10 glasses of water or fresh juice throughout the day. "
                   "Use a clean, damp cloth to gently sponge your forehead and neck to bring your heat down. "
                   "Make sure you get plenty of uninterrupted sleep in a room with good air circulation. "
                   "Avoid wearing heavy layers of clothing that can trap heat against your skin. "
                   "Check your temperature every four hours to see if it is rising or falling.",
-        "medicine": "Paracetamol (500mg) for fever and body ache.",
+        "medicine": "Paracetamol (standard adult OTC dose per the product label) for fever and body ache.",
         "avoid": "Cold showers, heavy blankets, and dehydration.",
-        "urgency": "Fever > 103°F, confusion, or stiff neck.",
-        "triage": "Yellow"
+        "urgency": "Fever > 103°F (39.4°C), confusion, or a stiff neck.",
+        "triage": "Yellow",
+        "specialist": "Fever / Flu / Cold",
     },
     "Common Cold": {
         "remedy": "Try steam inhalation twice a day by breathing in hot water vapor to clear your nose. "
@@ -107,10 +200,11 @@ SYMPTOM_DIAGNOSTICS = {
                   "Focus on eating warm, easy-to-digest foods like soups, broths, and cooked vegetables. "
                   "Keep your head slightly elevated with an extra pillow when sleeping to help you breathe easier. "
                   "Wash your hands frequently to prevent the cold from spreading to other people.",
-        "medicine": "Vitamin C or over-the-counter cold relief tablets.",
+        "medicine": "Vitamin C or an over-the-counter cold relief tablet, per the product label.",
         "avoid": "Cold drinks, ice cream, and smoking.",
-        "urgency": "Shortness of breath or fever lasting > 7 days.",
-        "triage": "Green"
+        "urgency": "Shortness of breath or fever lasting more than 7 days.",
+        "triage": "Green",
+        "specialist": "Fever / Flu / Cold",
     },
     "Cough": {
         "remedy": "Mix one teaspoon of organic honey into a cup of warm water and sip it slowly. "
@@ -118,10 +212,11 @@ SYMPTOM_DIAGNOSTICS = {
                   "Try to cover your mouth with a clean tissue when you cough to keep the air clean. "
                   "Use a humidifier in your room if the air feels very dry to stop the throat irritation. "
                   "Avoid talking excessively or shouting, as this can strain your vocal cords and chest muscles.",
-        "medicine": "Dextromethorphan (dry) or Guaifenesin (mucus).",
+        "medicine": "Dextromethorphan (for a dry cough) or Guaifenesin (for a mucus-producing cough), per label.",
         "avoid": "Dusty environments and cigarette smoke.",
-        "urgency": "Coughing up blood or wheezing.",
-        "triage": "Red"
+        "urgency": "Coughing up blood, or wheezing/breathlessness.",
+        "triage": "Red",
+        "specialist": "Fever / Flu / Cold",
     },
     "Sore Throat": {
         "remedy": "Sip warm fluids like herbal tea with lemon to keep the throat lubricated and warm. "
@@ -129,34 +224,35 @@ SYMPTOM_DIAGNOSTICS = {
                   "Use a warm-mist humidifier in your room to prevent the air from drying out your throat lining. "
                   "Try sucking on medicated lozenges to produce more saliva and keep your throat moist naturally. "
                   "Ensure you are getting enough sleep to help your immune system fight off the irritation.",
-        "medicine": "Lozenges or salt water gargle.",
+        "medicine": "Throat lozenges or a warm salt-water gargle.",
         "avoid": "Speaking too much or eating crunchy, sharp foods.",
         "urgency": "Difficulty swallowing saliva or severe swelling.",
-        "triage": "Green"
+        "triage": "Green",
+        "specialist": "Fever / Flu / Cold",
     },
     "Asthma Flare": {
         "remedy": "Sit upright and try to stay as calm as possible to help regulate your breathing. "
-                  "Move away from anything that might be triggering your breathing difficulty like dust or smoke. "
-                  "Use your rescue inhaler exactly as your doctor has instructed you to during an attack. "
+                  "Move away from anything that might be triggering your breathing difficulty, like dust or smoke. "
+                  "Use your prescribed rescue inhaler exactly as your doctor has instructed during an attack. "
                   "Loosen any restrictive clothing around your chest or neck to allow for maximum lung expansion. "
                   "If you have a peak flow meter, use it to check how well your lungs are working right now.",
-        "medicine": "Salbutamol (Rescue Inhaler).",
+        "medicine": "Prescribed rescue inhaler (e.g. salbutamol) as directed by your doctor.",
         "avoid": "Strong perfumes, smoke, and cold air.",
-        "urgency": "Inability to speak in full sentences or blue lips.",
-        "triage": "Red"
+        "urgency": "Inability to speak in full sentences, or blue-tinged lips — call emergency services.",
+        "triage": "Red",
+        "specialist": "Fever / Flu / Cold",
     },
-
-    # --- DIGESTIVE ---
     "Acidity / Heartburn": {
         "remedy": "Eat smaller, more frequent meals throughout the day instead of two or three large ones. "
                   "Make sure you sit upright for at least two hours after you finish your last meal of the day. "
                   "Try to chew your food very thoroughly before swallowing to help your stomach digest it better. "
                   "Loosen any tight clothing around your waist to reduce the pressure on your stomach area. "
                   "Keep a small food diary to identify which specific foods trigger your heartburn symptoms.",
-        "medicine": "Antacids (Digene) or Omeprazole.",
+        "medicine": "Antacids, available over the counter, per the product label.",
         "avoid": "Spicy food, caffeine, and late-night snacks.",
-        "urgency": "Chest pain radiating to the left arm/jaw.",
-        "triage": "Yellow"
+        "urgency": "Chest pain radiating to the left arm or jaw — treat as a possible cardiac emergency.",
+        "triage": "Yellow",
+        "specialist": "Stomach / Digestive Issues",
     },
     "Diarrhea": {
         "remedy": "Mix an Oral Rehydration Salt (ORS) packet into clean water and sip it throughout the day. "
@@ -164,21 +260,23 @@ SYMPTOM_DIAGNOSTICS = {
                   "Avoid eating any raw salads, uncooked vegetables, or fruits with skin until you feel better. "
                   "Wash your hands thoroughly with soap after every trip to the bathroom to stop the spread. "
                   "Give your digestive system a break by choosing bland, non-greasy, and low-fiber foods.",
-        "medicine": "Probiotics or anti-diarrheal (after doctor check).",
+        "medicine": "Oral rehydration salts; discuss any anti-diarrheal medicine with a pharmacist or doctor first.",
         "avoid": "Dairy, spicy food, and caffeine.",
-        "urgency": "Blood in stool or severe dehydration.",
-        "triage": "Red"
+        "urgency": "Blood in stool or signs of severe dehydration.",
+        "triage": "Red",
+        "specialist": "Stomach / Digestive Issues",
     },
     "Constipation": {
         "remedy": "Increase the amount of fiber in your diet by eating more papaya, beans, and green leafy vegetables. "
                   "Make sure you drink at least two liters of water daily to help soften your digestive waste. "
                   "Try to walk for at least 15 to 20 minutes every day to encourage your bowel movements. "
                   "Establish a consistent daily time for using the bathroom to train your body's natural rhythm. "
-                  "If you feel an urge to go, do not ignore it, as waiting can make the stool harder and dryer.",
-        "medicine": "Fiber supplements or mild laxatives (Ispaghula).",
+                  "If you feel an urge to go, do not ignore it, as waiting can make the stool harder and drier.",
+        "medicine": "Fiber supplements, or a mild over-the-counter laxative if needed.",
         "avoid": "Refined flour, excess meat, and processed food.",
-        "urgency": "Severe pain or no movement for 7 days.",
-        "triage": "Green"
+        "urgency": "Severe pain or no bowel movement for 7 days.",
+        "triage": "Green",
+        "specialist": "Stomach / Digestive Issues",
     },
     "Bloating": {
         "remedy": "Sip on warm peppermint or ginger tea after your meals to help relax your stomach muscles. "
@@ -186,10 +284,11 @@ SYMPTOM_DIAGNOSTICS = {
                   "Apply a gentle, circular massage to your abdomen to help move trapped gas through your system. "
                   "Go for a light, gentle walk after eating to aid digestion and release built-up gas pressure. "
                   "Keep track of whether certain foods like beans or lentils consistently cause you to feel swollen.",
-        "medicine": "Simethicone drops.",
+        "medicine": "Simethicone drops, available over the counter.",
         "avoid": "Carbonated drinks and chewing gum.",
         "urgency": "Severe, persistent abdominal pain.",
-        "triage": "Green"
+        "triage": "Green",
+        "specialist": "Stomach / Digestive Issues",
     },
     "Nausea": {
         "remedy": "Sip small amounts of cold ginger tea or suck on a thin slice of fresh lemon. "
@@ -197,23 +296,23 @@ SYMPTOM_DIAGNOSTICS = {
                   "Focus on deep, slow breaths to help calm your stomach and reduce the feeling of wanting to vomit. "
                   "Choose cold or room-temperature foods, as they have less strong odors than hot, steaming meals. "
                   "Keep yourself upright for a while after eating to prevent that uneasy, sick feeling.",
-        "medicine": "Ondansetron (if prescribed).",
+        "medicine": "Ginger-based remedies; prescription anti-nausea medicine only if a doctor has prescribed it.",
         "avoid": "Strong smells, heavy perfumes, and greasy foods.",
         "urgency": "Vomiting blood or severe abdominal pain.",
-        "triage": "Yellow"
+        "triage": "Yellow",
+        "specialist": "Stomach / Digestive Issues",
     },
-
-    # --- NEUROLOGICAL & MUSCULAR ---
     "Headache": {
         "remedy": "Rest in a dark, quiet room and close your eyes to reduce visual stimulation. "
                   "Apply a cool, damp cloth across your forehead or the back of your neck for relief. "
                   "Practice gentle, rhythmic deep breathing to help your muscles and mind relax. "
-                  "Ensure you have drank enough water, as mild dehydration is a very common cause of head pain. "
+                  "Ensure you have drunk enough water, as mild dehydration is a very common cause of head pain. "
                   "Try to limit your screen time on phones or computers until the pain completely subsides.",
-        "medicine": "Acetaminophen (Paracetamol) or Ibuprofen.",
+        "medicine": "Paracetamol or ibuprofen, per the product label.",
         "avoid": "Bright screens, loud music, and harsh light.",
-        "urgency": "Sudden 'worst-ever' pain or vision loss.",
-        "triage": "Red"
+        "urgency": "A sudden 'worst-ever' headache or vision loss — seek emergency care.",
+        "triage": "Red",
+        "specialist": "Fever / Flu / Cold",
     },
     "Muscle Pain": {
         "remedy": "Give your sore muscle plenty of rest and avoid any heavy lifting or intense movement. "
@@ -221,10 +320,11 @@ SYMPTOM_DIAGNOSTICS = {
                   "Once the initial swelling goes down, you can switch to a warm pack to improve blood flow. "
                   "Perform very gentle, slow stretches to keep the muscle from getting stiff without straining it. "
                   "Make sure you get good quality sleep to help your body repair the micro-tears in the muscle.",
-        "medicine": "Diclofenac gel or pain relief patches.",
+        "medicine": "Topical pain-relief gel, per the product label.",
         "avoid": "Strenuous exercise until the pain stops.",
-        "urgency": "Inability to move the limb or deformity.",
-        "triage": "Green"
+        "urgency": "Inability to move the limb, or visible deformity.",
+        "triage": "Green",
+        "specialist": "Joint Pain / Bone Fracture",
     },
     "Back Pain": {
         "remedy": "Sleep on a firm mattress to provide the right support for your spine while resting. "
@@ -232,10 +332,11 @@ SYMPTOM_DIAGNOSTICS = {
                   "Use a small pillow to support the natural curve of your lower back when sitting for long periods. "
                   "Apply a warm heating pad to the area to soothe the deep muscle tension in your back. "
                   "Move your body gently throughout the day rather than staying in one position for too long.",
-        "medicine": "Ibuprofen or muscle relaxant creams.",
+        "medicine": "Ibuprofen or a topical muscle-relaxant cream, per the product label.",
         "avoid": "Lifting heavy objects or slouching.",
-        "urgency": "Numbness in legs or loss of bladder control.",
-        "triage": "Yellow"
+        "urgency": "Numbness in the legs or loss of bladder control — seek urgent care.",
+        "triage": "Yellow",
+        "specialist": "Joint Pain / Bone Fracture",
     },
     "Migraine": {
         "remedy": "Find a completely dark and quiet space to lie down until the pulsing sensation starts to fade. "
@@ -243,10 +344,11 @@ SYMPTOM_DIAGNOSTICS = {
                   "Stick to a very regular sleep schedule every single day to keep your brain rhythm stable. "
                   "Keep a small snack nearby, as skipping meals can often be a major trigger for a migraine. "
                   "Write down your migraine attacks in a diary to figure out if specific foods or lights start them.",
-        "medicine": "Triptans (doctor prescribed) or NSAIDs.",
+        "medicine": "Doctor-prescribed triptans, or an OTC NSAID per the product label.",
         "avoid": "Known triggers (light, specific foods, stress).",
-        "urgency": "Numbness on one side of body or speech difficulty.",
-        "triage": "Red"
+        "urgency": "Numbness on one side of the body or sudden speech difficulty — seek emergency care.",
+        "triage": "Red",
+        "specialist": "Fever / Flu / Cold",
     },
     "Neck Stiffness": {
         "remedy": "Apply a warm compress to the area for 15 minutes to help loosen the tight muscles in your neck. "
@@ -254,23 +356,23 @@ SYMPTOM_DIAGNOSTICS = {
                   "Check your pillow height to ensure your neck is aligned straight with your spine while sleeping. "
                   "Avoid hunching over your phone or computer screen, which puts immense pressure on your neck. "
                   "Try a light self-massage with a soothing oil to encourage blood flow to the tense area.",
-        "medicine": "Ibuprofen gel.",
+        "medicine": "Topical anti-inflammatory gel, per the product label.",
         "avoid": "Sudden jerky movements or heavy backpacks.",
-        "urgency": "Severe pain with high fever or inability to touch chin to chest.",
-        "triage": "Yellow"
+        "urgency": "Severe pain with high fever, or inability to touch chin to chest — possible meningitis, seek urgent care.",
+        "triage": "Yellow",
+        "specialist": "Joint Pain / Bone Fracture",
     },
-
-    # --- DERMATOLOGICAL ---
     "Skin Rash": {
         "remedy": "Clean the area gently with lukewarm water and a very mild, fragrance-free cleanser. "
                   "Pat the skin dry with a soft, clean towel instead of rubbing it, which can cause irritation. "
                   "Wear loose-fitting, breathable cotton clothing that won't rub against the sensitive area. "
                   "Avoid the urge to scratch the rash, as your fingernails can introduce bacteria and cause infection. "
                   "Keep the skin moisturized with a simple, soothing lotion to help the protective barrier heal.",
-        "medicine": "Calamine lotion or anti-histamine cream.",
+        "medicine": "Calamine lotion or an OTC antihistamine cream, per the product label.",
         "avoid": "Scratching and perfumed soaps.",
-        "urgency": "Rapid spread, blistering, or difficulty breathing.",
-        "triage": "Red"
+        "urgency": "Rapid spread, blistering, or difficulty breathing — seek emergency care.",
+        "triage": "Red",
+        "specialist": "Skin Rash / Acne / Hair Fall",
     },
     "Acne": {
         "remedy": "Wash your face twice every day using a gentle cleanser that removes excess oil but doesn't dry skin. "
@@ -278,10 +380,11 @@ SYMPTOM_DIAGNOSTICS = {
                   "Keep your hair clean and pulled away from your face to stop hair oils from clogging your pores. "
                   "Change your pillowcases at least once a week to prevent bacteria from transferring to your skin. "
                   "Use only oil-free or 'non-comedogenic' makeup and moisturizers to ensure your pores stay open.",
-        "medicine": "Salicylic acid or Benzoyl peroxide.",
+        "medicine": "Salicylic acid or benzoyl peroxide, per the product label.",
         "avoid": "Touching your face and oily cosmetic products.",
         "urgency": "Deep, painful cysts causing fever.",
-        "triage": "Green"
+        "triage": "Green",
+        "specialist": "Skin Rash / Acne / Hair Fall",
     },
     "Dry Skin": {
         "remedy": "Apply a thick, unscented moisturizer within three minutes of finishing your shower to lock in water. "
@@ -289,23 +392,23 @@ SYMPTOM_DIAGNOSTICS = {
                   "Use a gentle, soap-free cleanser that is designed to be hydrating rather than harsh on the skin. "
                   "Drink plenty of water to hydrate your body from the inside out, which helps skin stay supple. "
                   "Wear gloves when using cleaning chemicals or washing dishes to protect the skin on your hands.",
-        "medicine": "Ceramide-based lotions.",
+        "medicine": "Ceramide-based moisturizing lotion.",
         "avoid": "Very hot showers and harsh chemical soaps.",
-        "urgency": "Skin cracking, bleeding, or infection signs.",
-        "triage": "Green"
+        "urgency": "Skin cracking, bleeding, or signs of infection.",
+        "triage": "Green",
+        "specialist": "Skin Rash / Acne / Hair Fall",
     },
-
-    # --- MISCELLANEOUS ---
     "Allergy": {
         "remedy": "Identify and strictly avoid the specific trigger, such as dust, pollen, or certain pets. "
                   "Use an air purifier in your bedroom to keep the air you breathe while sleeping clean. "
                   "Change your clothes and shower after being outside to wash away pollen or environmental dust. "
                   "Keep your windows closed during high-pollen seasons to keep allergens out of your home. "
                   "Wash your bed linens in hot water every week to kill off dust mites that may be triggering you.",
-        "medicine": "Cetirizine or Loratadine.",
+        "medicine": "Cetirizine or loratadine, per the product label.",
         "avoid": "Known triggers and smoky areas.",
-        "urgency": "Swelling of lips/tongue or throat tightness.",
-        "triage": "Red"
+        "urgency": "Swelling of lips/tongue or throat tightness — this can be anaphylaxis, call emergency services.",
+        "triage": "Red",
+        "specialist": "Fever / Flu / Cold",
     },
     "Eye Strain": {
         "remedy": "Use the 20-20-20 rule: every 20 minutes, look at an object 20 feet away for 20 full seconds. "
@@ -315,517 +418,768 @@ SYMPTOM_DIAGNOSTICS = {
                   "Use a lubricating eye drop if your eyes feel particularly tired or gritty at the end of the day.",
         "medicine": "Artificial tears (lubricating eye drops).",
         "avoid": "Blue light before sleep.",
-        "urgency": "Sudden vision loss or severe pain.",
-        "triage": "Yellow"
-    }
+        "urgency": "Sudden vision loss or severe eye pain — seek emergency care.",
+        "triage": "Yellow",
+        "specialist": "Eye Problems",
+    },
 }
 
-MEDICINE_DB = {
-    # --- PAIN & FEVER ---
-    "Paracetamol": "Common fever and mild pain reliever.",
-    "Acetaminophen": "Reduces fever and helps with headaches.",
-    "Ibuprofen": "Reduces inflammation, body aches, and fever.",
-    "Aspirin": "Used for minor pain and to help prevent heart attacks.",
-    "Naproxen": "Long-lasting relief for muscle and joint pain.",
-    "Diclofenac": "Strong relief for joint and muscle inflammation.",
-    "Tramadol": "Prescription strength for moderate to severe pain.",
-    "Codeine": "Strong pain reliever, often used for coughs too.",
-    "Oxycodone": "Very strong pain medication for severe pain.",
-    "Hydrocodone": "Prescription pain relief for severe injuries.",
-    "Meloxicam": "Relieves stiffness and pain from arthritis.",
-    "Celecoxib": "Helps with chronic pain and arthritis.",
-    "Morphine": "Hospital-grade relief for intense, severe pain.",
-    "Fentanyl": "Extremely strong pain relief (clinical use only).",
-    "Ketorolac": "Short-term relief for severe post-surgery pain.",
-    "Piroxicam": "Reduces pain and swelling in joints.",
-    "Indomethacin": "Used specifically for gout pain and inflammation.",
-    "Butalbital": "Often combined with caffeine for severe migraines.",
-    "Topiramate": "Used to prevent migraine headaches.",
-    "Sumatriptan": "Treats migraine headaches once they start.",
-
-    # --- ALLERGIES & RESPIRATORY ---
-    "Cetirizine": "Daily allergy relief for sneezing and itchy eyes.",
-    "Loratadine": "Non-drowsy relief for seasonal allergies.",
-    "Fexofenadine": "Strong relief for hay fever and skin hives.",
-    "Diphenhydramine": "Helps with severe allergies and can aid sleep.",
-    "Fluticasone": "Nasal spray for stuffy, runny noses.",
-    "Montelukast": "Keeps airways open for asthma and allergies.",
-    "Albuterol": "Inhaler for sudden asthma or breathing trouble.",
-    "Salbutamol": "Opens airways during a coughing/wheezing fit.",
-    "Budesonide": "Reduces swelling in lungs for asthma control.",
-    "Mometasone": "Nasal spray for long-term allergy congestion.",
-    "Pseudoephedrine": "Decongestant to help breathe through a blocked nose.",
-    "Phenylephrine": "Helps shrink swollen nasal passages.",
-    "Guaifenesin": "Thins mucus to make coughing more productive.",
-    "Dextromethorphan": "Blocks the urge to cough.",
-    "Bromhexine": "Helps clear sticky phlegm from the throat.",
-    "Chlorpheniramine": "Relieves cold and allergy symptoms.",
-    "Levocetirizine": "Potent relief for year-round allergies.",
-    "Montelukast Sodium": "Prevents asthma attacks and allergy symptoms.",
-    "Theophylline": "Helps relax muscles around airways.",
-    "Ipratropium": "Helps dry up runny noses and open airways.",
-
-    # --- DIGESTION & STOMACH ---
-    "Omeprazole": "Reduces acid for heartburn and reflux.",
-    "Pantoprazole": "Treats stomach acid issues and GERD.",
-    "Esomeprazole": "Stronger acid reducer for chronic heartburn.",
-    "Lansoprazole": "Protects the stomach lining from excess acid.",
-    "Ranitidine": "Relieves occasional heartburn.",
-    "Digene": "Neutralizes gas and stomach acid immediately.",
-    "Simethicone": "Reduces painful bloating and gas.",
-    "Loperamide": "Stops sudden diarrhea.",
-    "Bisacodyl": "Helps with constipation.",
-    "Lactulose": "Gentle stool softener for constipation.",
-    "Metoclopramide": "Relieves nausea and helps stomach move food.",
-    "Ondansetron": "Stops severe nausea and vomiting.",
-    "Domperidone": "Helps with bloating and nausea after eating.",
-    "Dicyclomine": "Calms stomach cramps (IBS symptoms).",
-    "Hyoscine": "Relieves abdominal pain and stomach spasms.",
-    "Psyllium Husk": "Natural fiber for regular bowel movements.",
-    "Magnesium Hydroxide": "Laxative for constipation and acid relief.",
-    "Famotidine": "Reduces stomach acid before a meal.",
-    "Rabeprazole": "Heals stomach ulcers caused by excess acid.",
-    "Cisapride": "Helps food move through the digestive tract.",
-
-    # --- INFECTIONS (Antibiotics/Antivirals) ---
-    "Amoxicillin": "Standard antibiotic for throat and ear infections.",
-    "Azithromycin": "Short-course antibiotic for bacterial infections.",
-    "Ciprofloxacin": "Treats urinary and some skin infections.",
-    "Doxycycline": "Treats acne and various bacterial illnesses.",
-    "Cephalexin": "Used for common skin and bone infections.",
-    "Metronidazole": "Treats infections caused by parasites.",
-    "Clindamycin": "Strong antibiotic for deep skin or dental infections.",
-    "Nitrofurantoin": "Specific antibiotic for bladder infections.",
-    "Trimethoprim": "Helps clear up urinary tract infections.",
-    "Sulfamethoxazole": "Common antibiotic for various infections.",
-    "Acyclovir": "Treats viral infections like cold sores.",
-    "Valacyclovir": "Fights off shingles and genital herpes.",
-    "Fluconazole": "Treats fungal/yeast infections.",
-    "Clotrimazole": "Cream for athlete's foot and skin fungus.",
-    "Terbinafine": "Strong medicine for nail fungus.",
-    "Nystatin": "Used for oral thrush (fungal mouth infection).",
-    "Oseltamivir": "Reduces duration of the flu.",
-    "Cefixime": "Antibiotic for bacterial infections of the lungs.",
-    "Levofloxacin": "Powerful antibiotic for respiratory infections.",
-    "Mupirocin": "Antibiotic cream for infected skin wounds.",
-
-    # --- CHRONIC CONDITIONS (BP, Cholesterol, Diabetes) ---
-    "Metformin": "Controls blood sugar in Type 2 diabetes.",
-    "Lisinopril": "Lowers blood pressure to protect the heart.",
-    "Amlodipine": "Relaxes blood vessels to lower blood pressure.",
-    "Atorvastatin": "Lowers bad cholesterol to protect heart health.",
-    "Rosuvastatin": "Potent cholesterol-lowering medicine.",
-    "Losartan": "Helps manage high blood pressure.",
-    "Metoprolol": "Slows heart rate and lowers blood pressure.",
-    "Hydrochlorothiazide": "Helps body shed extra fluid to lower BP.",
-    "Spironolactone": "Manages heart failure and fluid buildup.",
-    "Furosemide": "Strong diuretic for swelling (edema).",
-    "Levothyroxine": "Replaces hormones for an underactive thyroid.",
-    "Insulin Glargine": "Long-acting insulin for blood sugar control.",
-    "Glipizide": "Helps the pancreas release insulin.",
-    "Sitagliptin": "Helps regulate blood sugar levels.",
-    "Telmisartan": "Manages blood pressure and heart health.",
-    "Enalapril": "Prevents long-term heart and kidney damage.",
-    "Simvastatin": "Standard medicine to lower cholesterol.",
-    "Carvedilol": "Helps the heart pump more efficiently.",
-    "Clopidogrel": "Prevents blood clots and heart attacks.",
-    "Warfarin": "Strong medicine to prevent harmful blood clots.",
-
-    # --- MENTAL HEALTH & NERVES ---
-    "Sertraline": "Helps balance mood for anxiety and depression.",
-    "Escitalopram": "Common treatment for anxiety and depression.",
-    "Fluoxetine": "Helps with mood regulation and OCD.",
-    "Duloxetine": "Treats depression and nerve-related pain.",
-    "Gabapentin": "Treats nerve pain and helps prevent seizures.",
-    "Lorazepam": "Reduces severe anxiety and calms nerves.",
-    "Diazepam": "Relaxes muscles and calms anxiety.",
-    "Venlafaxine": "Boosts mood for panic and depressive states.",
-    "Amitriptyline": "Used for depression and nerve pain relief.",
-    "Alprazolam": "Short-term relief for panic attacks.",
-    "Pregabalin": "Relieves nerve pain and seizures.",
-    "Quetiapine": "Helps stabilize mood swings.",
-    "Buspirone": "Gentle daily aid for chronic anxiety.",
-    "Zolpidem": "Short-term help for sleeping problems.",
-    "Melatonin": "Natural supplement for sleep cycles.",
-    "Mirtazapine": "Helps with mood and sleeping issues.",
-    "Bupropion": "Helps with mood and quitting smoking.",
-    "Citalopram": "Standard treatment for depression.",
-    "Paroxetine": "Helps manage severe social anxiety.",
-    "Clonazepam": "Prevents seizures and panic attacks.",
-
-    # --- MUSCLE & BONE ---
-    "Cyclobenzaprine": "Relaxes stiff, spasming muscles.",
-    "Methocarbamol": "Helps with muscle pain and injury recovery.",
-    "Baclofen": "Reduces muscle tightness and cramping.",
-    "Tizanidine": "Relaxes muscles for back or neck pain.",
-    "Allopurinol": "Prevents gout attacks.",
-    "Colchicine": "Relieves pain during a gout flare-up.",
-    "Calcium Carbonate": "Supplements bone health.",
-    "Vitamin D3": "Essential for bone and immune health.",
-    "Magnesium Oxide": "Supports muscle function.",
-    "Alendronate": "Strengthens bones (prevents osteoporosis).",
-    "Glucosamine": "Helps keep joints flexible.",
-    "Chondroitin": "Supports joint health and cushioning.",
-    "Orphenadrine": "Helps with painful muscle spasms.",
-    "Dexamethasone": "Strong steroid for inflammation.",
-    "Prednisone": "Used for severe allergic reactions or asthma.",
-    "Methylprednisolone": "Reduces severe inflammatory swelling.",
-    "Hydrocortisone": "Cream for skin inflammation and rashes.",
-    "Betamethasone": "Stronger cream for stubborn skin rashes.",
-    "Triamcinolone": "Reduces severe skin swelling/itching.",
-    "Sulfasalazine": "Reduces inflammation in joints.",
-
-    # --- SUPPLEMENTS & ESSENTIALS ---
-    "Folic Acid": "Crucial for blood health and pregnancy.",
-    "Ferrous Sulfate": "Iron supplement for anemia/low energy.",
-    "Multivitamin": "General daily supplement for health.",
-    "Vitamin C": "Boosts immunity and skin health.",
-    "Zinc": "Supports immune system and healing.",
-    "Omega-3": "Fish oil for heart and brain health.",
-    "Probiotic": "Helps with gut health and digestion.",
-    "Potassium": "Essential for muscle and heart function.",
-    "Vitamin B12": "Boosts energy and nerve health.",
-    "B-Complex": "Group of vitamins for energy and metabolism.",
-    "Selenium": "Supports thyroid and immune function.",
-    "Calcium Citrate": "Easier to absorb form of calcium.",
-    "Coenzyme Q10": "Supports heart health and energy.",
-    "Magnesium Glycinate": "Better absorbed magnesium for relaxation.",
-    "Iron Bisglycinate": "Gentle iron for sensitive stomachs.",
-    "Vitamin E": "Antioxidant for skin and cell health.",
-    "Vitamin K2": "Helps calcium stay in bones.",
-    "Ashwagandha": "Herbal supplement for stress management.",
-    "Turmeric": "Natural anti-inflammatory.",
-    "Ginger": "Natural remedy for nausea.",
-
-    # --- SKIN, EYES, & EARS ---
-    "Benzoyl Peroxide": "Kills bacteria for acne treatment.",
-    "Salicylic Acid": "Clears pores for acne and warts.",
-    "Hydroquinone": "Lightens dark spots on the skin.",
-    "Adapalene": "Retinoid for deep acne prevention.",
-    "Calamine": "Relieves itchy bug bites or rashes.",
-    "Permethrin": "Cream for scabies or lice.",
-    "Ketoconazole": "Fights stubborn dandruff and fungus.",
-    "Silver Sulfadiazine": "Cream for burn healing.",
-    "Timolol": "Eye drops for glaucoma.",
-    "Latanoprost": "Lowers pressure inside the eye.",
-    "Ciprofloxacin Eye Drops": "Antibiotic for eye infections.",
-    "Ofloxacin": "Antibiotic drops for ear infections.",
-    "Carbamide Peroxide": "Helps remove earwax.",
-    "Fluocinolone": "Eardrops for ear canal inflammation.",
-    "Sodium Hyaluronate": "Artificial tears for dry eyes.",
-    "Povidone-Iodine": "Antiseptic to clean wounds.",
-    "Hydrogen Peroxide": "Cleans minor cuts and scrapes.",
-    "Chlorhexidine": "Antiseptic mouthwash.",
-    "Benzocaine": "Numbs pain in mouth/gums.",
-    "Azelic Acid": "Treats acne and redness.",
-
-    # --- MISCELLANEOUS ---
-    "Tamsulosin": "Helps men with prostate issues.",
-    "Finasteride": "Treats hair loss and prostate issues.",
-    "Sildenafil": "Treats erectile dysfunction.",
-    "Tadalafil": "Long-acting treatment for ED.",
-    "Dutasteride": "Treats enlarged prostate symptoms.",
-    "Nitrofurantoin": "Prevents bladder infections.",
-    "Desmopressin": "Helps control bedwetting.",
-    "Oxybutynin": "Controls overactive bladder.",
-    "Tolterodine": "Relaxes bladder for bladder control.",
-    "Phenazopyridine": "Relieves pain from bladder infections.",
-    "Tamoxifen": "Used in breast cancer hormone therapy.",
-    "Anastrozole": "Used for breast cancer maintenance.",
-    "Letrozole": "Used to treat breast cancer.",
-    "Methotrexate": "Reduces inflammation in arthritis.",
-    "Hydroxychloroquine": "Treats autoimmune conditions.",
-    "Allopurinol": "Prevents uric acid buildup (gout).",
-    "Febuxostat": "Lower uric acid levels.",
-    "Levodopa": "Treats tremors in Parkinson’s.",
-    "Carbidopa": "Helps Levodopa work better.",
-    "Donepezil": "Helps with memory/Alzheimer’s symptoms."
+# Medicine database grouped by category. "rx" = typically requires a prescription /
+# professional supervision; this is a general guide, not a legal classification.
+MEDICINE_CATEGORIES = {
+    "Pain & Fever": {
+        "rx": False,
+        "items": {
+            "Paracetamol": "Common fever and mild pain reliever.",
+            "Acetaminophen": "Same active ingredient as paracetamol; reduces fever and headaches.",
+            "Ibuprofen": "Reduces inflammation, body aches, and fever.",
+            "Aspirin": "Used for minor pain and, under medical supervision, to help prevent heart attacks.",
+            "Naproxen": "Longer-lasting relief for muscle and joint pain.",
+            "Diclofenac": "Prescription-strength relief for joint and muscle inflammation.",
+            "Tramadol": "Prescription opioid for moderate to severe pain.",
+            "Codeine": "Opioid pain reliever, often combined with cough treatments.",
+            "Oxycodone": "Strong prescription opioid for severe pain; high dependence risk.",
+            "Hydrocodone": "Prescription opioid for severe injury-related pain.",
+            "Meloxicam": "Relieves stiffness and pain from arthritis.",
+            "Celecoxib": "Helps with chronic pain and arthritis.",
+            "Morphine": "Hospital-grade opioid for intense, severe pain.",
+            "Fentanyl": "Extremely potent opioid; clinical/hospital use only.",
+            "Ketorolac": "Short-term relief for severe post-surgery pain.",
+            "Piroxicam": "Reduces pain and swelling in joints.",
+            "Indomethacin": "Used specifically for gout pain and inflammation.",
+            "Sumatriptan": "Treats migraine headaches once they start.",
+        },
+    },
+    "Allergies & Respiratory": {
+        "rx": False,
+        "items": {
+            "Cetirizine": "Daily allergy relief for sneezing and itchy eyes.",
+            "Loratadine": "Non-drowsy relief for seasonal allergies.",
+            "Fexofenadine": "Strong relief for hay fever and skin hives.",
+            "Diphenhydramine": "Helps with severe allergies and can cause drowsiness.",
+            "Fluticasone": "Nasal spray for stuffy, runny noses.",
+            "Montelukast": "Keeps airways open for asthma and allergies (prescription).",
+            "Albuterol / Salbutamol": "Inhaler for sudden asthma or breathing trouble (prescription).",
+            "Budesonide": "Inhaled steroid to control asthma (prescription).",
+            "Pseudoephedrine": "Decongestant to help breathe through a blocked nose.",
+            "Guaifenesin": "Thins mucus to make coughing more productive.",
+            "Dextromethorphan": "Blocks the urge to cough.",
+            "Chlorpheniramine": "Relieves cold and allergy symptoms.",
+            "Levocetirizine": "Potent relief for year-round allergies.",
+            "Theophylline": "Prescription medicine that relaxes muscles around the airways.",
+            "Ipratropium": "Prescription inhaler that helps dry up runny noses and open airways.",
+        },
+    },
+    "Digestion & Stomach": {
+        "rx": False,
+        "items": {
+            "Omeprazole": "Reduces acid for heartburn and reflux.",
+            "Pantoprazole": "Treats stomach acid issues and GERD.",
+            "Esomeprazole": "Stronger acid reducer for chronic heartburn.",
+            "Ranitidine / Famotidine": "Relieves occasional heartburn.",
+            "Antacids (e.g. Digene)": "Neutralizes gas and stomach acid immediately.",
+            "Simethicone": "Reduces painful bloating and gas.",
+            "Loperamide": "Stops sudden diarrhea (short-term use only).",
+            "Bisacodyl": "Helps with occasional constipation.",
+            "Lactulose": "Gentle stool softener for constipation.",
+            "Ondansetron": "Prescription medicine for severe nausea and vomiting.",
+            "Domperidone": "Helps with bloating and nausea after eating (prescription in many countries).",
+            "Dicyclomine / Hyoscine": "Calms stomach cramps and spasms (prescription).",
+            "Psyllium Husk": "Natural fiber for regular bowel movements.",
+        },
+    },
+    "Infections (Antibiotics & Antivirals)": {
+        "rx": True,
+        "items": {
+            "Amoxicillin": "Standard antibiotic for throat and ear infections.",
+            "Azithromycin": "Short-course antibiotic for bacterial infections.",
+            "Ciprofloxacin": "Treats urinary and some skin infections.",
+            "Doxycycline": "Treats acne and various bacterial illnesses.",
+            "Cephalexin": "Used for common skin and bone infections.",
+            "Metronidazole": "Treats infections caused by parasites or anaerobic bacteria.",
+            "Clindamycin": "Strong antibiotic for deep skin or dental infections.",
+            "Nitrofurantoin / Trimethoprim": "Used specifically for urinary tract infections.",
+            "Acyclovir / Valacyclovir": "Treats viral infections like cold sores and shingles.",
+            "Fluconazole": "Treats fungal/yeast infections.",
+            "Clotrimazole": "Topical cream for athlete's foot and skin fungus (often OTC).",
+            "Terbinafine": "Strong medicine for nail fungus.",
+            "Oseltamivir": "Reduces the duration of influenza if started early.",
+        },
+    },
+    "Chronic Conditions (BP, Diabetes, Cholesterol, Thyroid)": {
+        "rx": True,
+        "items": {
+            "Metformin": "Controls blood sugar in type 2 diabetes.",
+            "Insulin Glargine": "Long-acting insulin for blood sugar control.",
+            "Lisinopril / Enalapril": "ACE inhibitors that lower blood pressure.",
+            "Amlodipine": "Relaxes blood vessels to lower blood pressure.",
+            "Losartan / Telmisartan": "Helps manage high blood pressure.",
+            "Metoprolol / Carvedilol": "Slows heart rate and lowers blood pressure.",
+            "Atorvastatin / Rosuvastatin / Simvastatin": "Lowers bad cholesterol.",
+            "Furosemide / Spironolactone": "Diuretics for fluid buildup and heart failure.",
+            "Levothyroxine": "Replaces hormones for an underactive thyroid.",
+            "Clopidogrel / Warfarin": "Prevents blood clots; requires close monitoring.",
+        },
+    },
+    "Mental Health & Nerves": {
+        "rx": True,
+        "items": {
+            "Sertraline / Escitalopram / Fluoxetine": "Common treatments for anxiety and depression.",
+            "Duloxetine / Amitriptyline": "Treats depression and nerve-related pain.",
+            "Gabapentin / Pregabalin": "Treats nerve pain and helps prevent seizures.",
+            "Lorazepam / Diazepam / Alprazolam / Clonazepam": "Benzodiazepines for severe anxiety or seizures — habit-forming.",
+            "Quetiapine": "Helps stabilize mood swings.",
+            "Zolpidem": "Short-term prescription aid for sleeping problems.",
+            "Mirtazapine / Bupropion": "Helps with mood and, in some cases, sleep or smoking cessation.",
+        },
+    },
+    "Muscle & Bone": {
+        "rx": False,
+        "items": {
+            "Cyclobenzaprine / Methocarbamol / Baclofen / Tizanidine": "Prescription muscle relaxants.",
+            "Allopurinol / Colchicine": "Prevents or relieves gout attacks (prescription).",
+            "Calcium Carbonate / Calcium Citrate": "Supplements bone health.",
+            "Vitamin D3": "Essential for bone and immune health.",
+            "Glucosamine / Chondroitin": "Supports joint flexibility and cushioning.",
+            "Dexamethasone / Prednisone / Methylprednisolone": "Potent steroids for severe inflammation (prescription).",
+            "Hydrocortisone": "Mild topical steroid cream for skin inflammation (often OTC at low strength).",
+        },
+    },
+    "Supplements & Essentials": {
+        "rx": False,
+        "items": {
+            "Folic Acid": "Crucial for blood health and pregnancy.",
+            "Ferrous Sulfate": "Iron supplement for anemia/low energy.",
+            "Multivitamin": "General daily supplement for health.",
+            "Vitamin C / Vitamin E / Vitamin K2": "Antioxidant and general health support.",
+            "Zinc / Selenium": "Supports immune and thyroid function.",
+            "Omega-3": "Fish oil for heart and brain health.",
+            "Probiotic": "Helps with gut health and digestion.",
+            "Vitamin B12 / B-Complex": "Boosts energy and nerve health.",
+            "Magnesium (Oxide / Glycinate)": "Supports muscle and nerve function.",
+            "Ashwagandha / Turmeric / Ginger": "Herbal supplements for stress, inflammation and nausea.",
+        },
+    },
+    "Skin, Eyes, & Ears": {
+        "rx": False,
+        "items": {
+            "Benzoyl Peroxide / Salicylic Acid": "Kills bacteria and clears pores for acne.",
+            "Adapalene": "Retinoid for deep acne prevention (prescription in many countries).",
+            "Calamine": "Relieves itchy bug bites or rashes.",
+            "Ketoconazole (shampoo)": "Fights stubborn dandruff and fungus.",
+            "Timolol / Latanoprost": "Prescription eye drops for glaucoma.",
+            "Antibiotic eye/ear drops (e.g. Ciprofloxacin, Ofloxacin)": "For bacterial eye or ear infections (prescription).",
+            "Sodium Hyaluronate (artificial tears)": "Lubricates dry eyes.",
+            "Povidone-Iodine / Chlorhexidine": "Antiseptics to clean wounds or as a mouthwash.",
+        },
+    },
+    "Other Prescription Essentials": {
+        "rx": True,
+        "items": {
+            "Tamsulosin / Finasteride / Dutasteride": "Used for prostate conditions.",
+            "Sildenafil / Tadalafil": "Treats erectile dysfunction.",
+            "Oxybutynin / Tolterodine": "Controls overactive bladder.",
+            "Tamoxifen / Anastrozole / Letrozole": "Hormone therapy in breast cancer care.",
+            "Methotrexate / Hydroxychloroquine / Sulfasalazine": "Used for autoimmune and inflammatory arthritis.",
+            "Levodopa / Carbidopa": "Treats tremors in Parkinson's disease.",
+            "Donepezil": "Helps with memory in Alzheimer's disease.",
+        },
+    },
 }
 
-# --- 4. SIDEBAR NAVIGATION ---
-st.sidebar.markdown("<h2 style='text-align:center;'>🏥 CLINICAL TOOL</h2>", unsafe_allow_html=True)
-menu = st.sidebar.radio(
-    "Navigation", 
-    [
-        "🔍 Find a Doctor", 
-        "💊 Medicine Database", 
-        "⚖️ BMI Calculator", 
-        "🥗 Health Guidance", 
-        "🩺 Symptom Checker"
-    ]
-)
+HEALTH_GUIDES = {
+    "Diabetes": {
+        "icon": "🍎",
+        "points": [
+            "Prioritize low-GI foods: focus on oats, legumes, and non-starchy vegetables to keep blood sugar stable.",
+            "Portion control: use the 'plate method' — half vegetables, one quarter protein, one quarter whole grains.",
+            "Consistency is key: eat meals at the same time daily to help manage your insulin response.",
+            "Stay active: aim for at least 20 minutes of moderate cardio (brisk walking) daily.",
+            "Hydration: choose water or herbal teas instead of sugary sodas or juices.",
+            "Regular monitoring: keep a log of your blood sugar levels to share with your endocrinologist.",
+        ],
+    },
+    "High Blood Pressure (BP)": {
+        "icon": "❤️",
+        "points": [
+            "Adopt the DASH diet: focus on fruits, vegetables, and low-fat dairy while minimizing sodium intake.",
+            "Limit salt: strictly avoid processed/canned foods, a hidden source of sodium.",
+            "Potassium-rich diet: incorporate bananas, spinach, and sweet potatoes to help balance blood pressure.",
+            "Stress management: dedicate 10 minutes daily to deep breathing, yoga, or meditation.",
+            "Limit stimulants: reduce caffeine and alcohol, which can cause temporary BP spikes.",
+            "Quality sleep: aim for 7-9 hours of restful sleep to let your cardiovascular system recover.",
+        ],
+    },
+    "Obesity": {
+        "icon": "🏃",
+        "points": [
+            "Protein-focused meals: increase protein intake to stay fuller for longer and preserve muscle mass.",
+            "Track your intake: use a food log to become aware of your daily caloric consumption.",
+            "Strength training: aim for resistance training 3x weekly to boost your basal metabolic rate.",
+            "Mindful eating: eat slowly without distractions (TV/phones) to recognize fullness cues.",
+            "Increase daily movement: use stairs and walk more to raise your overall daily activity.",
+            "Gradual progress: aim for sustainable, slow weight loss (0.5-1 kg per week).",
+        ],
+    },
+    "Heart Disease": {
+        "icon": "🫀",
+        "points": [
+            "Healthy fats: replace saturated/trans fats with heart-healthy sources like olive oil, nuts, and avocados.",
+            "Boost fiber: eat more whole grains and legumes to help lower LDL (bad) cholesterol.",
+            "Quit smoking: smoking is the #1 risk factor; seek support to stop as soon as possible.",
+            "Monitor markers: keep a regular check on your cholesterol panels and triglyceride levels.",
+            "Active recovery: prioritize low-intensity cardio like swimming or cycling, as advised by your doctor.",
+            "Medical adherence: never skip prescribed medications without consulting your physician.",
+        ],
+    },
+    "Depression & Anxiety": {
+        "icon": "🧠",
+        "points": [
+            "Mindfulness practice: spend 5-10 minutes daily on breathing exercises to lower stress hormones.",
+            "Gratitude journaling: write down three positive things daily to shift your focus.",
+            "Sunlight exposure: get at least 15 minutes of natural sunlight daily.",
+            "Sleep hygiene: maintain a consistent wake-up and bedtime to regulate your body clock.",
+            "Social connection: reach out to one person per day — social interaction supports mood.",
+            "Limit screen time: reduce exposure to blue light and stressful content before bed.",
+        ],
+    },
+    "Chronic Fatigue Syndrome": {
+        "icon": "⚡",
+        "points": [
+            "Structured pacing: budget your energy by dividing tasks into smaller, manageable chunks.",
+            "Prioritize rest: don't wait until you're exhausted — take micro-breaks throughout the day.",
+            "Avoid push-crash cycles: keep exertion levels steady rather than overdoing it on 'good' days.",
+            "Gentle movement: if your doctor agrees, do very light stretching — never push to exhaustion.",
+            "Nutrition: focus on easy-to-digest, nutrient-dense small meals.",
+            "Prioritize tasks: focus only on the most important tasks on lower-energy days.",
+        ],
+    },
+}
+
+EMERGENCY_NUMBERS = {
+    "Ambulance (India)": "102 / 108",
+    "National Emergency Number (India)": "112",
+    "Women's Helpline": "1091",
+}
+
+TRIAGE_STYLE = {
+    "Red": ("#ef4444", "🔴", "Seek care urgently"),
+    "Yellow": ("#eab308", "🟡", "See a doctor soon"),
+    "Green": ("#22c55e", "🟢", "Manage at home, monitor"),
+}
+
+# ======================================================================================
+# 4. HELPERS
+# ======================================================================================
+
+def triage_badge(triage: str) -> str:
+    color, dot, label = TRIAGE_STYLE.get(triage, ("#94a3b8", "⚪", "Unknown"))
+    cls = f"badge-{triage.lower()}" if triage in TRIAGE_STYLE else ""
+    return f"<span class='badge {cls}'>{dot} {triage.upper()} — {label}</span>"
+
+
+def bmi_category(bmi: float):
+    if bmi < 18.5:
+        return "Underweight", ["Prioritize nutrient-dense foods.", "Incorporate strength training to build muscle mass."]
+    if bmi < 25:
+        return "Healthy", ["Maintain your balanced diet.", "Continue regular activity to stay in this range."]
+    if bmi < 30:
+        return "Overweight", ["Focus on portion control.", "Increase aerobic activity to 150+ minutes/week."]
+    return "Obese", ["Consult a healthcare provider for a personalized weight-management plan.", "Focus on sustainable, low-impact movement."]
+
+
+def ideal_weight_range_kg(height_cm: float):
+    h_m = height_cm / 100
+    return round(18.5 * h_m ** 2, 1), round(24.9 * h_m ** 2, 1)
+
+
+def bmi_marker_position(bmi: float) -> float:
+    # Map a BMI value (visually) onto the 15-40 scale used by the gauge, clamped 0-100%
+    lo, hi = 15, 40
+    pct = (bmi - lo) / (hi - lo) * 100
+    return max(0, min(100, pct))
+
+
+def render_bmi_gauge(bmi: float):
+    pos = bmi_marker_position(bmi)
+    st.markdown(
+        f"""
+        <div class="bmi-gauge"><div class="bmi-marker" style="left:{pos}%;"></div></div>
+        <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:#94a3b8;">
+            <span>Underweight</span><span>Healthy</span><span>Overweight</span><span>Obese</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def generate_pdf_bytes(title: str, lines: list) -> bytes:
+    """Build a simple, clean PDF report. Falls back gracefully if fpdf2 is unavailable."""
+    if not HAS_FPDF:
+        return None
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.set_text_color(13, 148, 136)
+    pdf.cell(0, 12, title, ln=True)
+    pdf.set_draw_color(13, 148, 136)
+    pdf.line(10, pdf.get_y(), 200, pdf.get_y())
+    pdf.ln(6)
+    pdf.set_text_color(30, 41, 59)
+    pdf.set_font("Helvetica", "", 11)
+    for line in lines:
+        if line.startswith("## "):
+            pdf.ln(3)
+            pdf.set_font("Helvetica", "B", 13)
+            pdf.set_text_color(13, 148, 136)
+            pdf.multi_cell(0, 8, line.replace("## ", ""))
+            pdf.set_font("Helvetica", "", 11)
+            pdf.set_text_color(30, 41, 59)
+        else:
+            pdf.multi_cell(0, 7, line)
+    pdf.ln(6)
+    pdf.set_font("Helvetica", "I", 9)
+    pdf.set_text_color(120, 120, 120)
+    pdf.multi_cell(0, 6, "Generated by Clinical Tool. This report is for general information only and "
+                         "is not a medical diagnosis. Always consult a licensed healthcare professional.")
+    return bytes(pdf.output(dest="S"))
+
+
+def specialist_search_links(spec: str, location: str):
+    search_q = f"best {spec} in {location} reviews"
+    maps_q = f"{spec} clinics in {location}"
+    return (
+        f"https://www.google.com/search?q={urllib.parse.quote(search_q)}",
+        f"https://www.google.com/maps/search/{urllib.parse.quote(maps_q)}",
+    )
+
+
+def show_emergency_banner():
+    numbers = " · ".join(f"{k}: **{v}**" for k, v in EMERGENCY_NUMBERS.items())
+    st.markdown(
+        f"<div class='emergency-banner'>🚨 <b>In a medical emergency, do not use this app.</b> "
+        f"Call emergency services immediately. {numbers}</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def show_footer_disclaimer():
+    st.markdown(
+        "<div class='disclaimer'>⚕️ Clinical Tool provides general health information for educational "
+        "purposes only. It is not a substitute for professional medical advice, diagnosis, or treatment. "
+        "Always consult a qualified healthcare provider with questions about a medical condition, and "
+        "never disregard professional advice because of something you read here.</div>",
+        unsafe_allow_html=True,
+    )
+
+
+# ======================================================================================
+# 5. SESSION STATE
+# ======================================================================================
+if "bmi_history" not in st.session_state:
+    st.session_state.bmi_history = []  # list of {"date": str, "weight": float, "bmi": float}
+if "active_page" not in st.session_state:
+    st.session_state.active_page = "Home"
+
+PAGES = ["Home", "Find a Doctor", "Medicine Database", "BMI Calculator", "Health Guidance", "Symptom Checker", "About"]
+PAGE_ICONS = ["house", "search", "capsule", "clipboard2-pulse", "heart-pulse", "activity", "info-circle"]
+
+# ======================================================================================
+# 6. SIDEBAR NAVIGATION
+# ======================================================================================
+st.sidebar.markdown("<h2 style='text-align:center;'>🩺 CLINICAL TOOL</h2>", unsafe_allow_html=True)
+
+if HAS_OPTION_MENU:
+    with st.sidebar:
+        selection = option_menu(
+            menu_title=None,
+            options=PAGES,
+            icons=PAGE_ICONS,
+            default_index=PAGES.index(st.session_state.active_page),
+            styles={
+                "container": {"padding": "0", "background-color": "#04070d"},
+                "icon": {"color": "#2dd4bf", "font-size": "16px"},
+                "nav-link": {"font-size": "15px", "text-align": "left", "margin": "2px", "color": "#e2e8f0"},
+                "nav-link-selected": {"background-color": "#0d9488"},
+            },
+        )
+else:
+    selection = st.sidebar.radio("Navigation", PAGES, index=PAGES.index(st.session_state.active_page))
+
+st.session_state.active_page = selection
+
 st.sidebar.markdown("---")
-st.sidebar.info("Logged in as a user connect to developer via email mddilshadamir@gmail.com and give your valuable feedback")
+st.sidebar.info("👨‍💻 Developed by **Md Dilshad Amir**\n\nFeedback: mddilshadamir@gmail.com")
+show_emergency_banner_sidebar = st.sidebar.container()
+with show_emergency_banner_sidebar:
+    st.markdown(
+        f"<div style='font-size:0.78rem; color:#fca5a5; padding-top:6px;'>🚨 Emergency: "
+        f"{EMERGENCY_NUMBERS['Ambulance (India)']}</div>",
+        unsafe_allow_html=True,
+    )
 
-# --- 5. PAGE LOGIC ---
+# ======================================================================================
+# 7. PAGE: HOME
+# ======================================================================================
 
-# Header Section
-st.markdown("<h1 style='text-align: center;'>CLINICAL TOOL</h1>", unsafe_allow_html=True)
-st.markdown(f"<p style='text-align: center; color: #94a3b8;'>{menu} Portal</p>", unsafe_allow_html=True)
-st.write("---")
+def page_home():
+    st.markdown(
+        """
+        <div class="hero">
+            <h1>Your Health, Clearly Explained.</h1>
+            <p>Check symptoms, find the right specialist, track your BMI, and get practical,
+            everyday guidance — all in one place.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    show_emergency_banner()
 
-if menu == "🔍 Find a Doctor":
-    st.markdown("### 🔍 Intelligent Specialist Matching")
-    with st.container():
-        col1, col2 = st.columns(2)
-        with col1:
-            disease = st.selectbox("Select Health Concern", list(DISEASE_MAP.keys()))
-        with col2:
-            location = st.text_input("Enter Your City", placeholder="e.g. Bengaluru/Makhdumpur")
+    tiles = [
+        ("🔍", "Find a Doctor", "Match your concern to the right specialist, instantly."),
+        ("💊", "Medicine Database", "Look up common medicines, grouped by category."),
+        ("⚖️", "BMI Calculator", "Track your BMI over time with a downloadable report."),
+        ("🥗", "Health Guidance", "Practical daily habits for chronic conditions."),
+        ("🩺", "Symptom Checker", "Understand symptoms and know when to seek care."),
+    ]
+    cols = st.columns(len(tiles))
+    for col, (emoji, label, desc) in zip(cols, tiles):
+        with col:
+            st.markdown(
+                f"<div class='tile'><div class='emoji'>{emoji}</div>"
+                f"<h4 style='margin:8px 0 4px;'>{label}</h4>"
+                f"<p style='color:#94a3b8; font-size:0.85rem;'>{desc}</p></div>",
+                unsafe_allow_html=True,
+            )
+            if st.button("Open", key=f"home_{label}", use_container_width=True):
+                st.session_state.active_page = label
+                st.rerun()
 
-    if st.button("Search Specialists"):
-        if not location:
-            st.error("Please specify a location to continue.")
-        else:
-            spec = DISEASE_MAP[disease]
-            st.markdown(f"""
-                <div class='content-card'>
-                    <h3 style='margin:0;'>Recommended Specialist: {spec}</h3>
-                    <p style='color: #94a3b8;'>Searching real-time verified data for {location}...</p>
-                </div>
-            """, unsafe_allow_html=True)
-            
-            search_q = f"best {spec} in {location} reviews"
-            maps_q = f"{spec} clinics in {location}"
-            
-            c1, c2 = st.columns(2)
-            with c1:
-                st.link_button(f"🌐 View Verified {spec}s", f"https://www.google.com/search?q={urllib.parse.quote(search_q)}")
-            with c2:
-                st.link_button(f"📍 Locate Nearby Clinics", f"https://www.google.com/maps/search/{urllib.parse.quote(maps_q)}")
+    st.write("")
+    st.markdown("### 💡 Today's Health Tip")
+    st.markdown(
+        "<div class='card'><p>Small, consistent habits beat occasional big efforts. Pick <b>one</b> "
+        "habit from the Health Guidance section and stick with it for a week before adding another.</p></div>",
+        unsafe_allow_html=True,
+    )
+    show_footer_disclaimer()
 
-elif menu == "💊 Medicine Database":
-    st.markdown("### 💊 Pharmaceutical Reference")
-    
-    # 1. Create a key in session_state to track the search
-    if 'search_query' not in st.session_state:
-        st.session_state.search_query = ""
 
-    # 2. Text input that updates state automatically
-    search_med = st.text_input("Start typing to search medication:", 
-                               value=st.session_state.search_query,
-                               key="med_input")
+# ======================================================================================
+# 8. PAGE: FIND A DOCTOR
+# ======================================================================================
 
-    # 3. Filtering Logic (This runs every time a character is typed)
-    if search_med:
-        matches = [m for m in MEDICINE_DB.keys() if search_med.lower() in m.lower()]
-        
-        if matches:
-            # Display matching count
-            st.caption(f"Found {len(matches)} matches...")
-            
-            # Show the results dynamically
-            selection = st.selectbox("Select from results:", matches)
-            
-            st.markdown(f"""
-                <div class='content-card'>
-                    <h4>{selection}</h4>
-                    <p>{MEDICINE_DB[selection]}</p>
-                </div>
-            """, unsafe_allow_html=True)
-        else:
-            st.warning("No matches found locally.")
-            st.link_button(f"Search Google for '{search_med}'", 
-                           f"https://www.google.com/search?q={urllib.parse.quote(search_med + ' uses dosage')}")
-    else:
-        st.info("💡 Type to see medicines uses instantly.")
-   
+def page_find_doctor():
+    st.markdown("## 🔍 Find the Right Specialist")
+    st.caption("Tell us your concern and city — we'll point you to the right kind of specialist and nearby options.")
 
-elif menu == "⚖️ BMI Calculator":
-    st.markdown("<h3 style='margin-bottom: 0px;'>⚖️ Comprehensive Health Assessment</h3>", unsafe_allow_html=True)
-    st.markdown("<div class='content-card'>", unsafe_allow_html=True)
-    
-    # --- NEW PERSONALIZED INPUTS ---
-    colA, colB = st.columns(2)
-    with colA:
-        user_name = st.text_input("Full Name", value="Patient")
-    with colB:
-        last_weighing_date = st.date_input("Last Weighing Date")
-    
     col1, col2 = st.columns(2)
     with col1:
-        weight = st.number_input("Weight (kg)", min_value=1.0, value=70.0)
-        height_cm = st.number_input("Height (cm)", min_value=1.0, value=170.0)
+        disease = st.selectbox("What's your health concern?", list(DISEASE_MAP.keys()))
     with col2:
-        body_type = st.selectbox("Body/Activity Type", ["Average", "Athletic/Gym Goer", "Slim/Ectomorph"])
-        health_conditions = st.multiselect("Known Health Conditions", 
-                                           ["None", "Diabetes", "High BP", "Low BP", "Heart-related issues", "Obesity"])
-    
-    if st.button("Calculate & Generate Report"):
-        bmi = weight / ((height_cm/100) ** 2)
-        st.metric("Your BMI Score", f"{bmi:.2f}")
-        
-        # Clinical Logic
-        if bmi < 18.5: status, advice_list = "Underweight", ["Prioritize nutrient-dense foods.", "Incorporate strength training."]
-        elif 18.5 <= bmi < 25: status, advice_list = "Healthy", ["Maintain your balanced diet.", "Continue regular activity."]
-        elif 25 <= bmi < 30: status, advice_list = "Overweight", ["Focus on portion control.", "Increase aerobic activity."]
-        else: status, advice_list = "Obese", ["Consult a healthcare provider for a weight-loss plan.", "Focus on low-impact movement."]
+        location = st.text_input("Your city", placeholder="e.g. Bengaluru, Patna, Delhi")
 
-        # Apply Condition Logic
-        if "Diabetes" in health_conditions: advice_list.insert(0, "DIABETES ALERT: Monitor glucose daily.")
-        if "High BP" in health_conditions: advice_list.insert(0, "HIGH BP ALERT: Strict low-sodium diet.")
-        
-        advice_text = "\n".join(advice_list)
-        st.markdown(f"**Status:** {status}")
-        for point in advice_list: st.info(point)
-        
-        # --- PDF GENERATION LOGIC ---
-        from datetime import date
-        current_date = date.today()
-        
-        # Create PDF content
-        report_text = f"BMI Report for {user_name}\nDate: {current_date}\nLast Weighing: {last_weighing_date}\nBMI: {bmi:.2f}\nStatus: {status}\nAdvice: {advice_text}"
-        
-        # Download Button
-        st.download_button(
-            label="📥 Download Your Personal BMI Report",
-            data=report_text,
-            file_name=f"bmireport_{user_name.replace(' ', '_')}.txt", # Use .txt for simplicity, or use fpdf for actual PDF
-            mime="text/plain"
+    if disease in EMERGENCY_FLAGS:
+        st.markdown(
+            "<div class='emergency-banner'>⚠️ Chest pain or heart-related symptoms can be a medical "
+            "emergency. If you have chest pain, shortness of breath, or pain spreading to your arm/jaw, "
+            "call emergency services immediately instead of searching online.</div>",
+            unsafe_allow_html=True,
         )
-        
-        st.markdown("### Understanding your BMI")
-        st.image("bmi.png", caption="BMI Classification Chart")
-    
+
+    if st.button("Search Specialists", type="primary"):
+        if not location.strip():
+            st.error("Please enter a location to continue.")
+        else:
+            spec = DISEASE_MAP[disease]
+            st.markdown(
+                f"<div class='card'><h3 style='margin:0;'>Recommended Specialist: {spec}</h3>"
+                f"<p style='color:#94a3b8;'>Showing search results for {location.strip()}…</p></div>",
+                unsafe_allow_html=True,
+            )
+            search_url, maps_url = specialist_search_links(spec, location.strip())
+            c1, c2 = st.columns(2)
+            with c1:
+                st.link_button(f"🌐 Search {spec}s Online", search_url, use_container_width=True)
+            with c2:
+                st.link_button("📍 Locate Nearby Clinics", maps_url, use_container_width=True)
+            st.caption("These links open a regular web/maps search — always verify a clinic's credentials "
+                       "and reviews independently before booking.")
+    show_footer_disclaimer()
+
+
+# ======================================================================================
+# 9. PAGE: MEDICINE DATABASE
+# ======================================================================================
+
+def page_medicine_db():
+    st.markdown("## 💊 Pharmaceutical Reference")
+    st.markdown(
+        "<div class='emergency-banner' style='border-left-color:#6366f1; background:linear-gradient(90deg, rgba(99,102,241,0.18), rgba(99,102,241,0.03));'>"
+        "ℹ️ This is a general information reference, <b>not</b> a recommendation to use any medicine. "
+        "Many entries require a doctor's prescription. Always confirm dosage and suitability with a "
+        "pharmacist or doctor, especially for children, pregnant or breastfeeding people, the elderly, "
+        "or anyone on other medications.</div>",
+        unsafe_allow_html=True,
+    )
+
+    all_names = {}
+    for cat, info in MEDICINE_CATEGORIES.items():
+        for name, desc in info["items"].items():
+            all_names[name] = (desc, cat, info["rx"])
+
+    search_med = st.text_input("🔎 Search for a medicine", placeholder="Start typing a name…")
+
+    if search_med:
+        matches = [m for m in all_names if search_med.lower() in m.lower()]
+        if matches:
+            st.caption(f"Found {len(matches)} match(es).")
+            for name in matches:
+                desc, cat, rx = all_names[name]
+                badge = "<span class='badge badge-rx'>Rx ONLY</span>" if rx else "<span class='badge badge-green'>Often OTC</span>"
+                st.markdown(
+                    f"<div class='card'><h4 style='margin:0 0 6px;'>{name} {badge}</h4>"
+                    f"<p>{desc}</p><p style='color:#94a3b8; font-size:0.8rem; margin:0;'>Category: {cat}</p></div>",
+                    unsafe_allow_html=True,
+                )
+        else:
+            st.warning("No matches found in the local database.")
+            st.link_button(
+                f"Search the web for '{search_med}'",
+                f"https://www.google.com/search?q={urllib.parse.quote(search_med + ' uses dosage')}",
+            )
+    else:
+        st.info("💡 Browse by category below, or type above to search instantly.")
+        tabs = st.tabs(list(MEDICINE_CATEGORIES.keys()))
+        for tab, (cat, info) in zip(tabs, MEDICINE_CATEGORIES.items()):
+            with tab:
+                badge = "<span class='badge badge-rx'>Mostly Rx</span>" if info["rx"] else "<span class='badge badge-green'>Mostly OTC</span>"
+                st.markdown(f"{badge}", unsafe_allow_html=True)
+                for name, desc in info["items"].items():
+                    with st.expander(name):
+                        st.write(desc)
+    show_footer_disclaimer()
+
+
+# ======================================================================================
+# 10. PAGE: BMI CALCULATOR
+# ======================================================================================
+
+def page_bmi():
+    st.markdown("## ⚖️ BMI & Weight Tracker")
+    st.markdown("<div class='card'>", unsafe_allow_html=True)
+
+    colA, colB = st.columns(2)
+    with colA:
+        user_name = st.text_input("Full name", value="Patient")
+    with colB:
+        last_weighing_date = st.date_input("Date of this measurement", value=date.today())
+
+    col1, col2 = st.columns(2)
+    with col1:
+        weight = st.number_input("Weight (kg)", min_value=1.0, max_value=400.0, value=70.0, step=0.1)
+        height_cm = st.number_input("Height (cm)", min_value=50.0, max_value=250.0, value=170.0, step=0.5)
+    with col2:
+        body_type = st.selectbox("Body / activity type", ["Average", "Athletic / Gym-goer", "Slim / Ectomorph"])
+        health_conditions = st.multiselect(
+            "Known health conditions (optional)",
+            ["Diabetes", "High BP", "Low BP", "Heart-related issues", "Obesity"],
+        )
+
+    calculate = st.button("Calculate & Save", type="primary")
     st.markdown("</div>", unsafe_allow_html=True)
-    
-elif menu == "🥗 Health Guidance":
-    st.markdown("### 🥗 Lifestyle & Chronic Management")
-    
-    # 1. Define Emojis for each condition
-    condition_icons = {
-        "Diabetes": "🍎", 
-        "High Blood Pressure (BP)": "❤️", 
-        "Obesity": "🏃", 
-        "Heart Disease": "🫀", 
-        "Depression & Anxiety": "🧠", 
-        "Chronic Fatigue Syndrome": "⚡"
-    }
-    
-  
-    
-    guides = {
-    "Diabetes": [
-        "1. Prioritize low-GI foods: Focus on oats, legumes, and non-starchy vegetables to keep blood sugar stable.",
-        "2. Portion control: Use the 'plate method'—half your plate with vegetables, one-quarter protein, one-quarter whole grains.",
-        "3. Consistency is key: Eat meals at the same time daily to help manage insulin response.",
-        "4. Stay active: Engage in at least 20 minutes of moderate cardio (brisk walking) daily.",
-        "5. Hydration: Opt for water or herbal teas instead of sugary sodas or juices.",
-        "6. Regular monitoring: Keep a log of your blood sugar levels to share with your endocrinologist."
-    ],
-    "High Blood Pressure (BP)": [
-        "1. Adopt the DASH Diet: Focus on fruits, vegetables, and low-fat dairy while minimizing sodium intake.",
-        "2. Limit salt: Strictly avoid processed/canned foods, which are hidden sources of sodium.",
-        "3. Potassium-rich diet: Incorporate bananas, spinach, and sweet potatoes to help balance blood pressure.",
-        "4. Stress management: Dedicate 10 minutes daily to deep breathing, yoga, or meditation.",
-        "5. Limit stimulants: Reduce caffeine and alcohol intake as they can cause temporary BP spikes.",
-        "6. Quality sleep: Aim for 7–9 hours of restful sleep to allow your cardiovascular system to recover."
-    ],
-    "Obesity": [
-        "1. Protein-focused meals: Increase protein intake to stay fuller for longer and preserve muscle mass.",
-        "2. Track your intake: Use a food log to become aware of your daily caloric consumption.",
-        "3. Strength training: Aim for resistance training 3x weekly to boost your basal metabolic rate (BMR).",
-        "4. Mindful eating: Eat slowly and avoid distractions (like TV/phones) during meals to recognize satiety signals.",
-        "5. Increase daily movement: Focus on 'NEAT'—increase steps, use stairs, and stand more during the day.",
-        "6. Gradual progress: Aim for sustainable, slow weight loss (0.5–1 kg per week) rather than extreme dieting."
-    ],
-    "Heart Disease": [
-        "1. Healthy fats: Replace saturated/trans-fats with heart-healthy sources like olive oil, nuts, and avocados.",
-        "2. Boost fiber: Eat more whole grains and legumes to help lower LDL (bad) cholesterol.",
-        "3. Quit smoking: Smoking is the #1 risk factor; seek support to stop immediately.",
-        "4. Monitor markers: Keep a regular check on your cholesterol panels and triglyceride levels.",
-        "5. Active recovery: Prioritize low-intensity steady-state cardio like swimming or cycling.",
-        "6. Medical adherence: Never skip prescribed medications (like blood thinners or statins) without physician consultation."
-    ],
-    "Depression & Anxiety": [
-        "1. Mindfulness practice: Spend 5–10 minutes daily on breathing exercises to lower cortisol.",
-        "2. Gratitude journaling: Write down 3 positive things daily to shift your neurological focus.",
-        "3. Sunlight exposure: Get at least 15 minutes of natural sunlight daily to boost serotonin.",
-        "4. Sleep hygiene: Maintain a strict wake-up and bedtime to regulate your circadian rhythm.",
-        "5. Social connection: Reach out to one person per day; social interaction is a proven mood stabilizer.",
-        "6. Limit screen time: Reduce exposure to blue light and stressful social media content before bed."
-    ],
-    "Chronic Fatigue Syndrome": [
-        "1. Structured Pacing: Budget your energy by dividing tasks into smaller, manageable chunks.",
-        "2. Prioritize rest: Do not wait until you are exhausted to rest; take micro-breaks throughout the day.",
-        "3. Avoid 'Push-Crash' cycles: Do not try to do double the work on a 'good' day—keep exertion levels steady.",
-        "4. Gentle movement: If recommended by a doctor, do very light stretching—never push to the point of exhaustion.",
-        "5. Nutrition: Focus on easy-to-digest, nutrient-dense small meals to maintain blood sugar.",
-        "6. Prioritize tasks: Use the 80/20 rule—focus only on the most important 20% of your daily tasks."
-    ]
-}
-      # 2. Add icons to the dropdown options
-    options = [f"{condition_icons.get(c, '🔹')} {c}" for c in guides.keys()]
-    
-    # 3. Interactive Selectbox
-    selected_option = st.selectbox("Select a condition to view your personalized guide:", options)
-    
-    # 4. Extract the clean key
-    condition = selected_option.split(" ", 1)[1]
-    
-    # 5. Display the guide in a card
-    st.markdown("---")
-    st.markdown(f"### {condition_icons.get(condition, '🔹')} Management Plan for {condition}")
-    
-    with st.container():
-        st.markdown("<div class='content-card'>", unsafe_allow_html=True)
-        
-        # Loop through the list of points
-        for point in guides[condition]:
-            # Each point is formatted with a consistent look
+
+    if calculate:
+        bmi = weight / ((height_cm / 100) ** 2)
+        status, advice_list = bmi_category(bmi)
+        lo_kg, hi_kg = ideal_weight_range_kg(height_cm)
+
+        if "Diabetes" in health_conditions:
+            advice_list = ["⚠️ Diabetes noted: monitor your glucose regularly and coordinate changes with your doctor."] + advice_list
+        if "High BP" in health_conditions:
+            advice_list = ["⚠️ High BP noted: keep sodium intake low and monitor your blood pressure."] + advice_list
+
+        st.session_state.bmi_history.append({
+            "date": last_weighing_date.isoformat(),
+            "weight": weight,
+            "bmi": round(bmi, 2),
+        })
+
+        m1, m2, m3 = st.columns(3)
+        m1.metric("BMI", f"{bmi:.1f}")
+        m2.metric("Category", status)
+        m3.metric("Healthy weight range", f"{lo_kg}–{hi_kg} kg")
+
+        render_bmi_gauge(bmi)
+
+        st.markdown("#### Recommendations")
+        for point in advice_list:
             st.markdown(f"✅ {point}")
-            
-        st.markdown("</div>", unsafe_allow_html=True)
-        
-    st.info("💡 **Pro-tip:** Consistency is more important than intensity. Start with just two of these habits today!")
-    
 
-elif menu == "🩺 Symptom Checker":
-    st.markdown("### 🩺 Ai Triage & Assessment")
-    symptom = st.selectbox("Select your symptom:", list(SYMPTOM_DIAGNOSTICS.keys()))
-    
-    if st.button("Get Clinical Advice"):
-        data = SYMPTOM_DIAGNOSTICS[symptom]
-        color = "#ef4444" if data['triage'] == "Red" else "#eab308"
-        
-        st.markdown(f"""
-        <div class='content-card'>
-            <h4>Advice for {symptom}</h4>
-            <p><b>🤒 Avoid:</b> {data['avoid']}</p>
-            <p><b>🏡 Remedy:</b> {data['remedy']}</p>
-            <p><b>💊 Medicine:</b> {data['medicine']}</p>
-            <div style='padding: 10px; border-left: 5px solid {color}; background: rgba(239, 68, 68, 0.1);'>
-                <p style='margin:0;'><b>⚠️ Urgency Warning:</b> {data['urgency']}</p>
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
-        if data['triage'] == "Red":
-            st.error("🚨 THIS IS AN URGENT SYMPTOM. PLEASE CONSULT A DOCTOR IMMEDIATELY.")
-    
-        
-elif menu == "About the developer":
-    st.markdown("<div class='content-card'>", unsafe_allow_html=True)
-    st.header("About the Developer")
-    st.write("""
-        Hi, I'm Md Dilshad Amir! The developer of Clinic App. I built this platform to 
-        bridge the gap between patients and verified healthcare providers 
-        using python and streamlit.It also  contains bmi calculator as well as symptom tracker and Symptom Checker.
-    """)
+        if len(st.session_state.bmi_history) > 1:
+            st.markdown("#### Your BMI Trend")
+            chart_data = {h["date"]: h["bmi"] for h in st.session_state.bmi_history}
+            st.line_chart(chart_data)
+
+        report_lines = [
+            f"Name: {user_name}",
+            f"Report generated: {date.today().isoformat()}",
+            f"Measurement date: {last_weighing_date.isoformat()}",
+            f"Weight: {weight} kg   |   Height: {height_cm} cm",
+            f"BMI: {bmi:.2f}  ({status})",
+            f"Healthy weight range for your height: {lo_kg}-{hi_kg} kg",
+            f"Body/activity type: {body_type}",
+            f"Noted conditions: {', '.join(health_conditions) if health_conditions else 'None reported'}",
+            "## Recommendations",
+        ] + [f"- {a}" for a in advice_list]
+
+        pdf_bytes = generate_pdf_bytes(f"BMI Report — {user_name}", report_lines)
+        if pdf_bytes:
+            st.download_button(
+                "📥 Download PDF Report",
+                data=pdf_bytes,
+                file_name=f"bmi_report_{user_name.replace(' ', '_')}.pdf",
+                mime="application/pdf",
+            )
+        else:
+            st.download_button(
+                "📥 Download Report (text)",
+                data="\n".join(report_lines),
+                file_name=f"bmi_report_{user_name.replace(' ', '_')}.txt",
+                mime="text/plain",
+            )
+            st.caption("Install `fpdf2` (see requirements.txt) to enable PDF downloads.")
+
+    if st.session_state.bmi_history:
+        with st.expander(f"📊 Measurement history ({len(st.session_state.bmi_history)})"):
+            st.table(st.session_state.bmi_history)
+            if st.button("Clear history"):
+                st.session_state.bmi_history = []
+                st.rerun()
+
+    st.caption("BMI is a general screening measure and does not account for muscle mass, body composition, "
+               "age, or ethnicity. It is not diagnostic on its own.")
+    show_footer_disclaimer()
+
+
+# ======================================================================================
+# 11. PAGE: HEALTH GUIDANCE
+# ======================================================================================
+
+def page_health_guidance():
+    st.markdown("## 🥗 Lifestyle & Chronic Condition Guidance")
+    options = [f"{info['icon']} {name}" for name, info in HEALTH_GUIDES.items()]
+    selected_option = st.selectbox("Select a condition to view your personalized guide:", options)
+    condition = selected_option.split(" ", 1)[1]
+    info = HEALTH_GUIDES[condition]
+
+    st.markdown(f"### {info['icon']} Management Plan for {condition}")
+    st.markdown("<div class='card'>", unsafe_allow_html=True)
+    for i, point in enumerate(info["points"], 1):
+        st.markdown(f"**{i}.** {point}")
     st.markdown("</div>", unsafe_allow_html=True)
-    
-    title, desc = guides[condition]
-    st.markdown(f"""
-        <div class='content-card'>
-            <h4>{title}</h4>
-            <p style='font-size: 1.1em;'>{desc}</p>
-        </div>
-    """, unsafe_allow_html=True)
+    st.info("💡 **Pro tip:** Consistency beats intensity. Start with just two of these habits today.")
+    show_footer_disclaimer()
 
-# --- 6. FOOTER ---
+
+# ======================================================================================
+# 12. PAGE: SYMPTOM CHECKER
+# ======================================================================================
+
+def page_symptom_checker():
+    st.markdown("## 🩺 Symptom Checker & Triage")
+    st.caption("Select a symptom to get general self-care guidance and know when it's time to see a doctor.")
+
+    symptom = st.selectbox("Select your symptom:", list(SYMPTOM_DIAGNOSTICS.keys()))
+
+    if st.button("Get Guidance", type="primary"):
+        data = SYMPTOM_DIAGNOSTICS[symptom]
+
+        st.markdown(
+            f"<div class='card'>"
+            f"<h4>Guidance for {symptom}</h4>"
+            f"{triage_badge(data['triage'])}"
+            f"<p style='margin-top:14px;'><b>🏡 Self-care:</b> {data['remedy']}</p>"
+            f"<p><b>💊 Commonly used OTC options:</b> {data['medicine']}</p>"
+            f"<p><b>🚫 Avoid:</b> {data['avoid']}</p>"
+            f"<div class='emergency-banner'><b>⚠️ Seek urgent care if:</b> {data['urgency']}</div>"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+
+        if data["triage"] == "Red":
+            st.error("🚨 This symptom pattern can be serious. Please consult a doctor promptly, or "
+                      "emergency services if symptoms are severe or worsening.")
+
+        spec = DISEASE_MAP.get(data.get("specialist", ""), None)
+        if spec:
+            st.markdown(f"**Suggested specialist:** {spec}")
+            if st.button("🔍 Find this specialist near me"):
+                st.session_state.active_page = "Find a Doctor"
+                st.rerun()
+
+        report_lines = [
+            f"Symptom: {symptom}",
+            f"Triage level: {data['triage']}",
+            "## Self-care",
+            data["remedy"],
+            "## Commonly used OTC options",
+            data["medicine"],
+            "## Avoid",
+            data["avoid"],
+            "## Seek urgent care if",
+            data["urgency"],
+        ]
+        pdf_bytes = generate_pdf_bytes(f"Symptom Report — {symptom}", report_lines)
+        if pdf_bytes:
+            st.download_button("📥 Download this guidance as PDF", data=pdf_bytes,
+                                file_name=f"symptom_{symptom.replace(' ', '_')}.pdf", mime="application/pdf")
+
+    show_footer_disclaimer()
+
+
+# ======================================================================================
+# 13. PAGE: ABOUT
+# ======================================================================================
+
+def page_about():
+    st.markdown("## 👨‍💻 About Clinical Tool")
+    st.markdown(
+        "<div class='card'><p>Hi, I'm <b>Md Dilshad Amir</b> — the developer of Clinical Tool. "
+        "I built this app to make everyday health information clearer and more accessible: a quick "
+        "way to understand symptoms, find the right specialist, track your BMI, and build healthier "
+        "habits.</p>"
+        "<p>Built with Python and Streamlit. Feedback and feature requests are always welcome at "
+        "<b>mddilshadamir@gmail.com</b>.</p></div>",
+        unsafe_allow_html=True,
+    )
+    show_footer_disclaimer()
+
+
+# ======================================================================================
+# 14. ROUTER
+# ======================================================================================
+PAGE_FUNCS = {
+    "Home": page_home,
+    "Find a Doctor": page_find_doctor,
+    "Medicine Database": page_medicine_db,
+    "BMI Calculator": page_bmi,
+    "Health Guidance": page_health_guidance,
+    "Symptom Checker": page_symptom_checker,
+    "About": page_about,
+}
+PAGE_FUNCS.get(st.session_state.active_page, page_home)()
+
+# ======================================================================================
+# 15. GLOBAL FOOTER
+# ======================================================================================
 st.write("---")
-st.markdown("""
-    <div style='text-align: center; color: #64748b; padding: 20px;'>
-        <p>🚨 <b>Emergency Services:</b> Dial 102 (Ambulance) or 108 immediately.</p>
-        <p>© 2026 Clinical Tool | Modern Healthcare for you and your family.</p>
+st.markdown(
+    """
+    <div style='text-align:center; color:#64748b; padding: 10px 0 24px;'>
+        <p>🚨 <b>Emergency Services (India):</b> Dial 102 / 108 (Ambulance) or 112 (National Emergency Number).</p>
+        <p>© 2026 Clinical Tool — built by Md Dilshad Amir using Claude.</p>
     </div>
-""", unsafe_allow_html=True)
+    """,
+    unsafe_allow_html=True,
+)
