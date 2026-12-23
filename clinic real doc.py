@@ -1,6 +1,6 @@
 """
 CLINICAL TOOL
-A health information & self-triage companion.
+An offline health-information companion and personal organizer.
 Built with Streamlit. Developed by Md Dilshad Amir.
 
 IMPORTANT: This application provides general health information only.
@@ -31,7 +31,7 @@ except ImportError:
 # 1. PAGE CONFIG
 # ======================================================================================
 st.set_page_config(
-    page_title="Clinical Tool | AI Health Companion",
+    page_title="Clinical Tool 2.0 | Offline Health Companion",
     page_icon="🩺",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -1069,8 +1069,10 @@ if "chat_messages" not in st.session_state:
                                           "symptom, a medicine, or which specialist to see."}
     ]
 
-PAGES = ["Home", "AI Assistant", "Find a Doctor", "Medicine Database", "BMI Calculator", "Health Guidance", "Symptom Checker", "About"]
-PAGE_ICONS = ["house", "chat-dots", "search", "capsule", "clipboard2-pulse", "heart-pulse", "activity", "info-circle"]
+PAGES = ["Home", "Health Assistant", "Personal Assistant", "Find a Doctor", "Medicine Database", "BMI Calculator", "Health Guidance", "Symptom Checker", "About"]
+PAGE_ICONS = ["house", "chat-dots", "calendar-check", "search", "capsule", "clipboard2-pulse", "heart-pulse", "activity", "info-circle"]
+if st.session_state.active_page not in PAGES:
+    st.session_state.active_page = "Home"
 
 # ======================================================================================
 # 6. SIDEBAR NAVIGATION
@@ -1125,26 +1127,27 @@ def page_home():
     show_emergency_banner()
 
     tiles = [
-        ("💬", "AI Assistant", "A conversational health-information assistant with live AI when configured."),
+        ("💬", "Health Assistant", "A built-in assistant for common health-information questions."),
         ("🔍", "Find a Doctor", "Match your concern to the right specialist, instantly."),
         ("💊", "Medicine Database", "Look up common medicines, grouped by category."),
         ("⚖️", "BMI Calculator", "Track your BMI over time with a downloadable PDF report."),
         ("🥗", "Health Guidance", "Practical daily habits for chronic conditions."),
         ("🩺", "Symptom Checker", "Understand symptoms and know when to seek care."),
+        ("🗓️", "Personal Assistant", "Organize medicine reminders and doctor appointments in this session."),
     ]
-    cols = st.columns(3)
-    cols = cols + st.columns(3) if len(tiles) > 3 else cols
-    for col, (emoji, label, desc) in zip(cols, tiles):
-        with col:
-            st.markdown(
-                f"<div class='tile'><div class='emoji'>{emoji}</div>"
-                f"<h4 style='margin:8px 0 4px;'>{label}</h4>"
-                f"<p style='color:#94a3b8; font-size:0.85rem;'>{desc}</p></div>",
-                unsafe_allow_html=True,
-            )
-            if st.button("Open", key=f"home_{label}", use_container_width=True):
-                st.session_state.active_page = label
-                st.rerun()
+    for start in range(0, len(tiles), 3):
+        row = st.columns(3)
+        for col, (emoji, label, desc) in zip(row, tiles[start:start + 3]):
+            with col:
+                st.markdown(
+                    f"<div class='tile'><div class='emoji'>{emoji}</div>"
+                    f"<h4 style='margin:8px 0 4px;'>{label}</h4>"
+                    f"<p style='color:#94a3b8; font-size:0.85rem;'>{desc}</p></div>",
+                    unsafe_allow_html=True,
+                )
+                if st.button("Open", key=f"home_{label}", use_container_width=True):
+                    st.session_state.active_page = label
+                    st.rerun()
 
     st.write("")
     st.markdown("### 💡 Today's Health Tip")
@@ -1204,8 +1207,8 @@ def page_find_doctor():
 # ======================================================================================
 
 def page_chatbot():
-    st.markdown("## 💬 Clinical AI Assistant")
-    st.caption("A WhatsApp-inspired local health conversation — general information, not a doctor.")
+    st.markdown("## 💬 Clinical Health Assistant")
+    st.caption("A WhatsApp-inspired offline assistant for general health information — not a doctor.")
     status = "🟢 Local assistant · no API key or subscription required"
     st.markdown(f"<div class='chat-shell'><div class='chat-note'>🔒 Conversation stays in this browser session · Not saved to a medical record</div><div class='chat-status'>{status}</div>", unsafe_allow_html=True)
 
@@ -1255,6 +1258,110 @@ def page_chatbot():
                 "content": "Hello! 👋 I'm your Clinical Tool assistant. What would you like help understanding today?"
             }]
             st.rerun()
+    show_footer_disclaimer()
+
+
+# ======================================================================================
+# 8C. PAGE: PERSONAL HEALTH ORGANIZER (session-only; no patient database)
+# ======================================================================================
+
+def page_personal_assistant():
+    st.markdown("## 🗓️ Personal Health Assistant")
+    st.caption("A lightweight organizer for your own reminders and appointments. It does not send notifications or store medical records.")
+    st.info("Privacy note: entries remain in this Streamlit session and may disappear when the session resets. Do not enter highly sensitive information.")
+
+    if "personal_meds" not in st.session_state:
+        st.session_state.personal_meds = []
+    if "personal_appointments" not in st.session_state:
+        st.session_state.personal_appointments = []
+
+    tab1, tab2, tab3 = st.tabs(["💊 Medicine reminders", "📅 Appointments", "📋 My day"])
+
+    with tab1:
+        st.markdown("### Add a reminder")
+        with st.form("add_personal_medicine", clear_on_submit=True):
+            c1, c2 = st.columns(2)
+            med_name = c1.text_input("Medicine name", placeholder="Use the name on your prescription")
+            med_time = c2.time_input("Reminder time")
+            med_note = st.text_input("Optional note", placeholder="e.g. after breakfast")
+            med_submit = st.form_submit_button("Add reminder", type="primary")
+        if med_submit:
+            if not med_name.strip():
+                st.error("Enter a medicine name.")
+            else:
+                st.session_state.personal_meds.append({
+                    "name": med_name.strip(), "time": med_time.strftime("%H:%M"),
+                    "note": med_note.strip(), "done": False
+                })
+                st.success("Reminder added to this session.")
+        if st.session_state.personal_meds:
+            st.markdown("### Your reminders")
+            for idx, item in enumerate(st.session_state.personal_meds):
+                c1, c2, c3 = st.columns([5, 2, 1])
+                c1.markdown(f"**{item['name']}**  \n<small>{item['time']} · {item['note'] or 'No note'}</small>", unsafe_allow_html=True)
+                checked = c2.checkbox("Taken", value=item["done"], key=f"med_done_{idx}")
+                st.session_state.personal_meds[idx]["done"] = checked
+                if c3.button("Remove", key=f"med_remove_{idx}"):
+                    st.session_state.personal_meds.pop(idx)
+                    st.rerun()
+            st.caption("These are organizational reminders only. Follow the exact prescription and schedule provided by your clinician; this app does not recommend doses or change treatment.")
+        else:
+            st.caption("No reminders added yet.")
+
+    with tab2:
+        st.markdown("### Add an appointment")
+        with st.form("add_personal_appointment", clear_on_submit=True):
+            c1, c2 = st.columns(2)
+            appt_title = c1.text_input("Appointment / doctor", placeholder="e.g. Dentist follow-up")
+            appt_date = c2.date_input("Date", min_value=date.today())
+            c3, c4 = st.columns(2)
+            appt_time = c3.time_input("Time", value=datetime.now().replace(second=0, microsecond=0).time())
+            appt_place = c4.text_input("Clinic / location (optional)")
+            appt_submit = st.form_submit_button("Save appointment", type="primary")
+        if appt_submit:
+            if not appt_title.strip():
+                st.error("Enter an appointment title.")
+            else:
+                st.session_state.personal_appointments.append({
+                    "title": appt_title.strip(), "date": appt_date.isoformat(),
+                    "time": appt_time.strftime("%H:%M"), "place": appt_place.strip()
+                })
+                st.success("Appointment saved to this session.")
+        if st.session_state.personal_appointments:
+            for idx, item in enumerate(sorted(st.session_state.personal_appointments, key=lambda x: (x["date"], x["time"]))):
+                with st.container(border=True):
+                    a, b = st.columns([5, 1])
+                    a.markdown(f"**{item['title']}**  \n{item['date']} at {item['time']}  \n{item['place'] or 'Location not added'}")
+                    if b.button("Remove", key=f"appt_remove_{idx}"):
+                        # Remove the matching record from the underlying list.
+                        st.session_state.personal_appointments.remove(item)
+                        st.rerun()
+        else:
+            st.caption("No appointments saved yet.")
+
+    with tab3:
+        st.markdown("### Your session overview")
+        total = len(st.session_state.personal_meds)
+        taken = sum(1 for x in st.session_state.personal_meds if x["done"])
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Medicine reminders", total)
+        c2.metric("Marked taken", taken)
+        c3.metric("Appointments", len(st.session_state.personal_appointments))
+        upcoming = sorted(
+            [x for x in st.session_state.personal_appointments if x["date"] >= date.today().isoformat()],
+            key=lambda x: (x["date"], x["time"])
+        )
+        if upcoming:
+            st.markdown("**Upcoming appointments**")
+            for item in upcoming:
+                st.write(f"• {item['date']} · {item['time']} — {item['title']}")
+        else:
+            st.caption("No upcoming appointments in this session.")
+        if st.button("Clear all organizer entries", type="secondary"):
+            st.session_state.personal_meds = []
+            st.session_state.personal_appointments = []
+            st.rerun()
+
     show_footer_disclaimer()
 
 
@@ -1627,7 +1734,8 @@ def page_about():
 # ======================================================================================
 PAGE_FUNCS = {
     "Home": page_home,
-    "AI Assistant": page_chatbot,
+    "Health Assistant": page_chatbot,
+    "Personal Assistant": page_personal_assistant,
     "Find a Doctor": page_find_doctor,
     "Medicine Database": page_medicine_db,
     "BMI Calculator": page_bmi,
