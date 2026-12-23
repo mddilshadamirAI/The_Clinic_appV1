@@ -7,11 +7,11 @@ IMPORTANT: This application provides general health information only.
 It is NOT a diagnostic tool and does NOT replace a licensed clinician.
 """
 
-import difflib
 import io
-import re
 import urllib.parse
 from datetime import date, datetime
+
+import requests
 
 import streamlit as st
 
@@ -31,7 +31,7 @@ except ImportError:
 # 1. PAGE CONFIG
 # ======================================================================================
 st.set_page_config(
-    page_title="Clinical Tool | Health Companion",
+    page_title="Clinical Tool | AI Health Companion",
     page_icon="🩺",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -184,6 +184,27 @@ div[data-testid="stMetric"] {
     transition: transform .12s ease, background-color .15s ease !important;
 }
 .stButton>button:active, .stDownloadButton>button:active { transform: scale(0.97) !important; }
+
+/* WhatsApp-inspired conversation */
+.chat-shell {max-width: 980px; margin: 0 auto; background:#0b141a;
+ border:1px solid #26343d; border-radius:18px; padding:18px;
+ background-image:radial-gradient(rgba(255,255,255,.025) 1px,transparent 1px);
+ background-size:18px 18px;}
+.chat-note {color:#aebac1;font-size:.82rem;text-align:center;margin:4px 0 16px;}
+div[data-testid="stChatMessage"] {border:0!important;background:transparent!important;padding:5px 0!important;}
+div[data-testid="stChatMessage"]:has(img[alt="🧑"]) {background:transparent!important;}
+div[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] {
+ border-radius:15px;padding:11px 15px;line-height:1.55;
+}
+div[data-testid="stChatMessage"]:has(img[alt="🩺"]) [data-testid="stMarkdownContainer"] {
+ background:#202c33;border:1px solid #2b3b44;
+}
+div[data-testid="stChatMessage"]:has(img[alt="🧑"]) [data-testid="stMarkdownContainer"] {
+ background:#005c4b;border:1px solid #087b65;
+}
+.chat-status {font-size:.76rem;color:#9fb0b8;margin:0 0 10px;}
+.stChatInput textarea {background:#202c33!important;color:#f3f6f7!important;}
+
 </style>
 """, unsafe_allow_html=True)
 
@@ -453,500 +474,167 @@ SYMPTOM_DIAGNOSTICS = {
 }
 
 # Medicine database grouped by category. "rx" = typically requires a prescription /
-# professional supervision; this is a general guide, not a legal classification, and
-# availability varies by country. Entries are individually searchable (not bundled under
-# slash-separated names) so the in-app search and chatbot can match each one directly.
+# professional supervision; this is a general guide, not a legal classification.
 MEDICINE_CATEGORIES = {
     "Pain & Fever": {
         "rx": False,
         "items": {
             "Paracetamol": "Common fever and mild pain reliever.",
             "Acetaminophen": "Same active ingredient as paracetamol; reduces fever and headaches.",
-            "Ibuprofen": "NSAID that reduces inflammation, body aches, and fever.",
-            "Aspirin": "NSAID for minor pain; low dose used under medical supervision for heart protection.",
-            "Naproxen": "Longer-lasting NSAID relief for muscle and joint pain.",
-            "Diclofenac": "Prescription-strength NSAID for joint and muscle inflammation.",
-            "Mefenamic Acid": "NSAID often used for menstrual and mild-to-moderate pain.",
-            "Etoricoxib": "COX-2 selective NSAID for arthritis and acute pain (prescription).",
-            "Tramadol": "Prescription opioid-like medicine for moderate to severe pain.",
-            "Codeine": "Mild opioid pain reliever, often combined with cough treatments.",
+            "Ibuprofen": "Reduces inflammation, body aches, and fever.",
+            "Aspirin": "Used for minor pain and, under medical supervision, to help prevent heart attacks.",
+            "Naproxen": "Longer-lasting relief for muscle and joint pain.",
+            "Diclofenac": "Prescription-strength relief for joint and muscle inflammation.",
+            "Tramadol": "Prescription opioid for moderate to severe pain.",
+            "Codeine": "Opioid pain reliever, often combined with cough treatments.",
             "Oxycodone": "Strong prescription opioid for severe pain; high dependence risk.",
             "Hydrocodone": "Prescription opioid for severe injury-related pain.",
-            "Meloxicam": "NSAID that relieves stiffness and pain from arthritis.",
-            "Celecoxib": "COX-2 selective NSAID for chronic pain and arthritis.",
+            "Meloxicam": "Relieves stiffness and pain from arthritis.",
+            "Celecoxib": "Helps with chronic pain and arthritis.",
             "Morphine": "Hospital-grade opioid for intense, severe pain.",
             "Fentanyl": "Extremely potent opioid; clinical/hospital use only.",
-            "Ketorolac": "Short-term NSAID for severe post-surgery pain.",
-            "Piroxicam": "Long-acting NSAID for joint pain and swelling.",
-            "Indomethacin": "NSAID used specifically for gout pain and inflammation.",
-            "Nimesulide": "NSAID used for short-term pain and fever in some countries.",
-            "Sumatriptan": "Triptan that treats migraine headaches once they start.",
-            "Rizatriptan": "Fast-acting triptan for migraine relief (prescription).",
-            "Butalbital": "Barbiturate-combination medicine for tension headaches (prescription).",
-            "Topiramate": "Anticonvulsant also used to prevent frequent migraines (prescription).",
-            "Propranolol": "Beta-blocker also used off-label to prevent migraines (prescription).",
-            "Flunarizine": "Prescription medicine used for migraine prevention.",
-            "Tapentadol": "Prescription opioid-class pain reliever for moderate-severe pain.",
-            "Buprenorphine": "Opioid used for pain and in opioid-dependence treatment (prescription).",
-            "Pentazocine": "Prescription opioid for moderate to severe pain.",
-            "Capsaicin Cream": "Topical cream that can ease nerve and joint pain.",
-            "Diclofenac Gel": "Topical NSAID gel for localized joint/muscle pain.",
-            "Lidocaine Patch": "Topical anesthetic patch for localized nerve pain (prescription).",
+            "Ketorolac": "Short-term relief for severe post-surgery pain.",
+            "Piroxicam": "Reduces pain and swelling in joints.",
+            "Indomethacin": "Used specifically for gout pain and inflammation.",
+            "Sumatriptan": "Treats migraine headaches once they start.",
         },
     },
     "Allergies & Respiratory": {
         "rx": False,
         "items": {
-            "Cetirizine": "Daily antihistamine for sneezing and itchy eyes.",
-            "Loratadine": "Non-drowsy antihistamine for seasonal allergies.",
-            "Fexofenadine": "Non-drowsy antihistamine for hay fever and hives.",
-            "Diphenhydramine": "Sedating antihistamine for severe allergies; also used for sleep.",
-            "Levocetirizine": "Potent antihistamine for year-round allergies.",
-            "Desloratadine": "Non-drowsy antihistamine for chronic allergic symptoms.",
-            "Chlorpheniramine": "Older-generation antihistamine for cold and allergy symptoms.",
-            "Hydroxyzine": "Prescription antihistamine also used for anxiety-related itching.",
-            "Fluticasone Nasal Spray": "Steroid nasal spray for stuffy, runny noses.",
-            "Mometasone Nasal Spray": "Steroid nasal spray for long-term allergy congestion.",
-            "Budesonide Nasal Spray": "Steroid nasal spray to reduce nasal inflammation.",
-            "Azelastine Nasal Spray": "Antihistamine nasal spray for allergic rhinitis (prescription).",
+            "Cetirizine": "Daily allergy relief for sneezing and itchy eyes.",
+            "Loratadine": "Non-drowsy relief for seasonal allergies.",
+            "Fexofenadine": "Strong relief for hay fever and skin hives.",
+            "Diphenhydramine": "Helps with severe allergies and can cause drowsiness.",
+            "Fluticasone": "Nasal spray for stuffy, runny noses.",
             "Montelukast": "Keeps airways open for asthma and allergies (prescription).",
-            "Salbutamol Inhaler": "Rescue inhaler for sudden asthma or breathing trouble (prescription).",
-            "Levosalbutamol": "Bronchodilator inhaler for asthma relief (prescription).",
-            "Formoterol": "Long-acting bronchodilator used for asthma/COPD maintenance (prescription).",
-            "Budesonide Inhaler": "Inhaled steroid to control asthma long-term (prescription).",
-            "Fluticasone/Salmeterol Inhaler": "Combination inhaler for asthma and COPD control (prescription).",
-            "Tiotropium": "Long-acting inhaler for COPD maintenance (prescription).",
-            "Ipratropium Inhaler": "Opens airways and dries secretions in asthma/COPD (prescription).",
+            "Albuterol / Salbutamol": "Inhaler for sudden asthma or breathing trouble (prescription).",
+            "Budesonide": "Inhaled steroid to control asthma (prescription).",
+            "Pseudoephedrine": "Decongestant to help breathe through a blocked nose.",
+            "Guaifenesin": "Thins mucus to make coughing more productive.",
+            "Dextromethorphan": "Blocks the urge to cough.",
+            "Chlorpheniramine": "Relieves cold and allergy symptoms.",
+            "Levocetirizine": "Potent relief for year-round allergies.",
             "Theophylline": "Prescription medicine that relaxes muscles around the airways.",
-            "Pseudoephedrine": "Oral decongestant for a blocked nose.",
-            "Phenylephrine": "Oral/nasal decongestant for nasal congestion.",
-            "Oxymetazoline Nasal Spray": "Fast-acting decongestant spray; not for long-term daily use.",
-            "Guaifenesin": "Expectorant that thins mucus to make coughing more productive.",
-            "Dextromethorphan": "Cough suppressant that blocks the urge to cough.",
-            "Bromhexine": "Mucolytic that helps clear sticky phlegm.",
-            "Ambroxol": "Mucolytic used in cough syrups to loosen chest congestion.",
-            "Codeine Cough Syrup": "Prescription cough suppressant for severe, persistent cough.",
-            "Montelukast + Levocetirizine": "Combination for allergic rhinitis with asthma symptoms (prescription).",
+            "Ipratropium": "Prescription inhaler that helps dry up runny noses and open airways.",
         },
     },
     "Digestion & Stomach": {
         "rx": False,
         "items": {
-            "Omeprazole": "Proton-pump inhibitor that reduces acid for heartburn and reflux.",
-            "Pantoprazole": "Proton-pump inhibitor for stomach acid issues and GERD.",
-            "Esomeprazole": "Stronger proton-pump inhibitor for chronic heartburn.",
-            "Rabeprazole": "Proton-pump inhibitor that heals acid-related ulcers.",
-            "Lansoprazole": "Proton-pump inhibitor that protects the stomach lining.",
-            "Ranitidine": "Older H2-blocker for occasional heartburn (restricted in some countries).",
-            "Famotidine": "H2-blocker that reduces stomach acid before a meal.",
-            "Antacid (e.g. Calcium Carbonate Combo)": "Neutralizes stomach acid immediately.",
-            "Simethicone": "Reduces painful bloating and trapped gas.",
-            "Loperamide": "Stops sudden diarrhea; short-term use only.",
-            "Oral Rehydration Salts (ORS)": "Replaces fluids and electrolytes lost in diarrhea.",
-            "Racecadotril": "Prescription antidiarrheal that reduces fluid loss in the gut.",
-            "Bisacodyl": "Stimulant laxative for occasional constipation.",
-            "Lactulose": "Gentle osmotic laxative for constipation.",
-            "Polyethylene Glycol (PEG)": "Osmotic laxative widely used for constipation relief.",
-            "Senna": "Plant-based stimulant laxative.",
-            "Psyllium Husk": "Natural fiber supplement for regular bowel movements.",
+            "Omeprazole": "Reduces acid for heartburn and reflux.",
+            "Pantoprazole": "Treats stomach acid issues and GERD.",
+            "Esomeprazole": "Stronger acid reducer for chronic heartburn.",
+            "Ranitidine / Famotidine": "Relieves occasional heartburn.",
+            "Antacids (e.g. Digene)": "Neutralizes gas and stomach acid immediately.",
+            "Simethicone": "Reduces painful bloating and gas.",
+            "Loperamide": "Stops sudden diarrhea (short-term use only).",
+            "Bisacodyl": "Helps with occasional constipation.",
+            "Lactulose": "Gentle stool softener for constipation.",
             "Ondansetron": "Prescription medicine for severe nausea and vomiting.",
             "Domperidone": "Helps with bloating and nausea after eating (prescription in many countries).",
-            "Metoclopramide": "Prescription medicine that speeds stomach emptying and eases nausea.",
-            "Dicyclomine": "Prescription antispasmodic for stomach cramps.",
-            "Hyoscine Butylbromide": "Prescription antispasmodic for abdominal cramping.",
-            "Mebeverine": "Prescription antispasmodic often used for IBS.",
-            "Rifaximin": "Antibiotic used for traveler's diarrhea and some IBS symptoms (prescription).",
-            "Sucralfate": "Coats and protects stomach ulcers (prescription).",
-            "Misoprostol": "Prescription medicine that protects against NSAID-related ulcers.",
-            "Activated Charcoal": "Used for certain cases of poisoning, under medical guidance only.",
-            "Dimenticone": "Anti-colic/anti-gas drop sometimes used in infants (check with pediatrician).",
+            "Dicyclomine / Hyoscine": "Calms stomach cramps and spasms (prescription).",
+            "Psyllium Husk": "Natural fiber for regular bowel movements.",
         },
     },
-    "Antibiotics": {
+    "Infections (Antibiotics & Antivirals)": {
         "rx": True,
         "items": {
-            "Amoxicillin": "Penicillin-class antibiotic for throat and ear infections.",
-            "Amoxicillin-Clavulanate": "Broad-spectrum antibiotic for resistant bacterial infections.",
-            "Ampicillin": "Penicillin-class antibiotic for various bacterial infections.",
-            "Penicillin V": "Classic antibiotic for strep throat and similar infections.",
-            "Azithromycin": "Short-course macrolide antibiotic for respiratory/skin infections.",
-            "Clarithromycin": "Macrolide antibiotic for respiratory infections.",
-            "Erythromycin": "Older macrolide antibiotic, also used topically for acne.",
-            "Ciprofloxacin": "Fluoroquinolone antibiotic for urinary and some skin infections.",
-            "Levofloxacin": "Fluoroquinolone antibiotic for respiratory infections.",
-            "Ofloxacin": "Fluoroquinolone antibiotic, also used as eye/ear drops.",
-            "Moxifloxacin": "Fluoroquinolone antibiotic for respiratory and eye infections.",
-            "Doxycycline": "Tetracycline antibiotic for acne and various bacterial illnesses.",
-            "Minocycline": "Tetracycline antibiotic, often used for persistent acne.",
-            "Tetracycline": "Older broad-spectrum antibiotic.",
-            "Cephalexin": "First-generation cephalosporin for skin and bone infections.",
-            "Cefuroxime": "Cephalosporin antibiotic for respiratory and urinary infections.",
-            "Cefixime": "Cephalosporin antibiotic for bacterial infections of the ear, throat, urinary tract.",
-            "Cefpodoxime": "Cephalosporin antibiotic for common bacterial infections.",
-            "Ceftriaxone": "Injectable cephalosporin for serious bacterial infections (hospital use).",
+            "Amoxicillin": "Standard antibiotic for throat and ear infections.",
+            "Azithromycin": "Short-course antibiotic for bacterial infections.",
+            "Ciprofloxacin": "Treats urinary and some skin infections.",
+            "Doxycycline": "Treats acne and various bacterial illnesses.",
+            "Cephalexin": "Used for common skin and bone infections.",
             "Metronidazole": "Treats infections caused by parasites or anaerobic bacteria.",
-            "Tinidazole": "Similar to metronidazole; used for parasitic and anaerobic infections.",
             "Clindamycin": "Strong antibiotic for deep skin or dental infections.",
-            "Nitrofurantoin": "Used specifically for uncomplicated urinary tract infections.",
-            "Trimethoprim-Sulfamethoxazole (Co-trimoxazole)": "Combination antibiotic for UTIs and other infections.",
-            "Vancomycin": "Potent antibiotic for serious resistant infections (hospital use).",
-            "Linezolid": "Antibiotic for drug-resistant bacterial infections.",
-            "Gentamicin": "Injectable/topical aminoglycoside antibiotic for serious infections.",
-            "Amikacin": "Aminoglycoside antibiotic for severe hospital-acquired infections.",
-            "Chloramphenicol": "Antibiotic eye drops/ointment for bacterial eye infections.",
-            "Rifampicin": "Key antibiotic in tuberculosis treatment (combination therapy).",
-            "Isoniazid": "Core antibiotic used in tuberculosis treatment (combination therapy).",
-            "Ethambutol": "Antibiotic used as part of combination tuberculosis therapy.",
-            "Pyrazinamide": "Antibiotic used as part of combination tuberculosis therapy.",
-            "Mupirocin Ointment": "Topical antibiotic for infected skin wounds or nasal MRSA carriage.",
-            "Fusidic Acid Cream": "Topical antibiotic for localized skin infections.",
-            "Neomycin + Polymyxin Ointment": "Topical combination antibiotic for minor skin infections.",
-        },
-    },
-    "Antivirals & Antifungals": {
-        "rx": True,
-        "items": {
-            "Acyclovir": "Antiviral for cold sores, chickenpox, and shingles.",
-            "Valacyclovir": "Antiviral for genital herpes and shingles.",
-            "Famciclovir": "Antiviral alternative for herpes/shingles treatment.",
+            "Nitrofurantoin / Trimethoprim": "Used specifically for urinary tract infections.",
+            "Acyclovir / Valacyclovir": "Treats viral infections like cold sores and shingles.",
+            "Fluconazole": "Treats fungal/yeast infections.",
+            "Clotrimazole": "Topical cream for athlete's foot and skin fungus (often OTC).",
+            "Terbinafine": "Strong medicine for nail fungus.",
             "Oseltamivir": "Reduces the duration of influenza if started early.",
-            "Zanamivir": "Inhaled antiviral for influenza treatment.",
-            "Remdesivir": "Hospital-administered antiviral used for certain viral infections.",
-            "Tenofovir": "Antiviral used in HIV and hepatitis B treatment.",
-            "Lamivudine": "Antiviral used in HIV and hepatitis B treatment.",
-            "Efavirenz": "Antiretroviral used as part of HIV combination therapy.",
-            "Sofosbuvir": "Direct-acting antiviral used for hepatitis C treatment.",
-            "Fluconazole": "Oral antifungal for yeast infections.",
-            "Itraconazole": "Oral antifungal for more resistant fungal infections.",
-            "Voriconazole": "Antifungal for serious invasive fungal infections (hospital use).",
-            "Terbinafine": "Strong oral/topical antifungal for nail and skin fungus.",
-            "Griseofulvin": "Older oral antifungal for ringworm infections.",
-            "Clotrimazole Cream": "Topical antifungal for athlete's foot and skin fungus (often OTC).",
-            "Miconazole Cream": "Topical antifungal for skin and vaginal yeast infections (often OTC).",
-            "Ketoconazole Cream/Shampoo": "Antifungal for skin fungus and dandruff.",
-            "Nystatin": "Antifungal used for oral thrush and some skin infections.",
-            "Albendazole": "Deworming medicine for intestinal parasites (often OTC in some countries).",
-            "Mebendazole": "Deworming medicine for common intestinal worms.",
-            "Ivermectin": "Antiparasitic used for scabies and certain worm infections (prescription).",
         },
     },
-    "Diabetes": {
+    "Chronic Conditions (BP, Diabetes, Cholesterol, Thyroid)": {
         "rx": True,
         "items": {
-            "Metformin": "First-line medicine that controls blood sugar in type 2 diabetes.",
-            "Glimepiride": "Sulfonylurea that stimulates insulin release.",
-            "Gliclazide": "Sulfonylurea used to control blood sugar.",
-            "Glipizide": "Sulfonylurea that helps the pancreas release insulin.",
-            "Pioglitazone": "Improves insulin sensitivity in type 2 diabetes.",
-            "Sitagliptin": "DPP-4 inhibitor that helps regulate blood sugar levels.",
-            "Vildagliptin": "DPP-4 inhibitor used alongside other diabetes medicines.",
-            "Linagliptin": "DPP-4 inhibitor for blood sugar control.",
-            "Empagliflozin": "SGLT2 inhibitor that also supports heart and kidney health.",
-            "Dapagliflozin": "SGLT2 inhibitor that lowers blood sugar via the kidneys.",
-            "Canagliflozin": "SGLT2 inhibitor for type 2 diabetes management.",
-            "Liraglutide": "Injectable GLP-1 agonist that aids blood sugar and weight control.",
-            "Semaglutide": "Injectable/oral GLP-1 agonist for diabetes and weight management.",
-            "Dulaglutide": "Weekly injectable GLP-1 agonist for type 2 diabetes.",
-            "Insulin Glargine": "Long-acting basal insulin for steady blood sugar control.",
-            "Insulin Detemir": "Long-acting basal insulin option.",
-            "Insulin Degludec": "Ultra-long-acting basal insulin.",
-            "Insulin Aspart": "Rapid-acting insulin taken around meals.",
-            "Insulin Lispro": "Rapid-acting insulin for mealtime blood sugar control.",
-            "Regular (Soluble) Insulin": "Short-acting insulin used around meals or in hospital settings.",
-            "Acarbose": "Slows carbohydrate absorption to reduce blood sugar spikes.",
-        },
-    },
-    "Heart & Blood Pressure": {
-        "rx": True,
-        "items": {
-            "Amlodipine": "Calcium channel blocker that relaxes blood vessels to lower blood pressure.",
-            "Nifedipine": "Calcium channel blocker for high blood pressure and angina.",
-            "Lisinopril": "ACE inhibitor that lowers blood pressure and protects the heart/kidneys.",
-            "Enalapril": "ACE inhibitor used for blood pressure and heart failure.",
-            "Ramipril": "ACE inhibitor for blood pressure and cardiovascular protection.",
-            "Losartan": "ARB that manages high blood pressure.",
-            "Telmisartan": "ARB for blood pressure and heart health.",
-            "Valsartan": "ARB used for blood pressure and heart failure.",
-            "Olmesartan": "ARB for long-term blood pressure control.",
-            "Metoprolol": "Beta-blocker that slows heart rate and lowers blood pressure.",
-            "Atenolol": "Beta-blocker for blood pressure and angina.",
-            "Bisoprolol": "Beta-blocker commonly used in heart failure management.",
-            "Carvedilol": "Beta-blocker that helps the heart pump more efficiently.",
-            "Hydrochlorothiazide": "Thiazide diuretic that helps the body shed excess fluid.",
-            "Chlorthalidone": "Long-acting thiazide-like diuretic for blood pressure.",
-            "Furosemide": "Loop diuretic for fluid overload and heart failure.",
-            "Torsemide": "Loop diuretic used in heart failure and fluid retention.",
-            "Spironolactone": "Potassium-sparing diuretic for heart failure and fluid buildup.",
-            "Eplerenone": "Potassium-sparing diuretic used in heart failure.",
-            "Atorvastatin": "Statin that lowers LDL (bad) cholesterol.",
-            "Rosuvastatin": "Potent statin for cholesterol management.",
-            "Simvastatin": "Standard statin to lower cholesterol.",
-            "Pravastatin": "Statin option with fewer drug interactions.",
-            "Ezetimibe": "Reduces cholesterol absorption in the gut; often combined with a statin.",
-            "Fenofibrate": "Lowers triglycerides and raises good cholesterol.",
-            "Clopidogrel": "Antiplatelet that helps prevent blood clots and heart attacks.",
-            "Ticagrelor": "Antiplatelet used after heart attack or stent placement.",
-            "Prasugrel": "Antiplatelet used to prevent clotting after cardiac procedures.",
-            "Warfarin": "Anticoagulant that prevents harmful blood clots; needs regular monitoring.",
-            "Apixaban": "Newer oral anticoagulant for stroke/clot prevention.",
-            "Rivaroxaban": "Newer oral anticoagulant for atrial fibrillation and clot prevention.",
-            "Dabigatran": "Oral anticoagulant alternative to warfarin.",
-            "Digoxin": "Helps control heart rate/rhythm and strengthens heart contractions.",
-            "Amiodarone": "Antiarrhythmic used for serious irregular heart rhythms.",
-            "Isosorbide Mononitrate": "Prevents angina (chest pain) episodes in heart disease.",
-            "Nitroglycerin (Sublingual)": "Fast-acting medicine to relieve an angina attack.",
-            "Sacubitril-Valsartan": "Combination medicine used in chronic heart failure.",
-        },
-    },
-    "Thyroid & Hormones": {
-        "rx": True,
-        "items": {
-            "Levothyroxine": "Replaces hormone for an underactive thyroid (hypothyroidism).",
-            "Liothyronine": "Faster-acting thyroid hormone, sometimes combined with levothyroxine.",
-            "Carbimazole": "Reduces thyroid hormone production in an overactive thyroid.",
-            "Methimazole": "Reduces thyroid hormone production in hyperthyroidism.",
-            "Propylthiouracil": "Used for hyperthyroidism, including in some pregnancies.",
-            "Hydrocortisone (Oral)": "Replaces cortisol in adrenal insufficiency.",
-            "Fludrocortisone": "Hormone replacement for certain adrenal conditions.",
-            "Desmopressin": "Helps control water balance; also used for bedwetting.",
+            "Metformin": "Controls blood sugar in type 2 diabetes.",
+            "Insulin Glargine": "Long-acting insulin for blood sugar control.",
+            "Lisinopril / Enalapril": "ACE inhibitors that lower blood pressure.",
+            "Amlodipine": "Relaxes blood vessels to lower blood pressure.",
+            "Losartan / Telmisartan": "Helps manage high blood pressure.",
+            "Metoprolol / Carvedilol": "Slows heart rate and lowers blood pressure.",
+            "Atorvastatin / Rosuvastatin / Simvastatin": "Lowers bad cholesterol.",
+            "Furosemide / Spironolactone": "Diuretics for fluid buildup and heart failure.",
+            "Levothyroxine": "Replaces hormones for an underactive thyroid.",
+            "Clopidogrel / Warfarin": "Prevents blood clots; requires close monitoring.",
         },
     },
     "Mental Health & Nerves": {
         "rx": True,
         "items": {
-            "Sertraline": "SSRI commonly used for depression and anxiety.",
-            "Escitalopram": "SSRI used for anxiety and depression.",
-            "Fluoxetine": "SSRI also used for OCD and some eating disorders.",
-            "Paroxetine": "SSRI used for depression and social anxiety.",
-            "Citalopram": "SSRI used for depression.",
-            "Venlafaxine": "SNRI used for depression and anxiety.",
-            "Duloxetine": "SNRI that treats depression and nerve-related pain.",
-            "Amitriptyline": "Older antidepressant also used for nerve pain and migraine prevention.",
-            "Nortriptyline": "Tricyclic antidepressant, also used for nerve pain.",
-            "Mirtazapine": "Antidepressant that can also help with sleep and appetite.",
-            "Bupropion": "Antidepressant also used to help with smoking cessation.",
-            "Gabapentin": "Treats nerve pain and helps prevent certain seizures.",
-            "Pregabalin": "Treats nerve pain, seizures, and generalized anxiety.",
-            "Lorazepam": "Benzodiazepine for severe short-term anxiety — habit-forming.",
-            "Diazepam": "Benzodiazepine for anxiety and muscle spasms — habit-forming.",
-            "Alprazolam": "Benzodiazepine for panic attacks — habit-forming.",
-            "Clonazepam": "Benzodiazepine for anxiety and certain seizures — habit-forming.",
+            "Sertraline / Escitalopram / Fluoxetine": "Common treatments for anxiety and depression.",
+            "Duloxetine / Amitriptyline": "Treats depression and nerve-related pain.",
+            "Gabapentin / Pregabalin": "Treats nerve pain and helps prevent seizures.",
+            "Lorazepam / Diazepam / Alprazolam / Clonazepam": "Benzodiazepines for severe anxiety or seizures — habit-forming.",
+            "Quetiapine": "Helps stabilize mood swings.",
             "Zolpidem": "Short-term prescription aid for sleeping problems.",
-            "Zopiclone": "Short-term prescription sleep aid.",
-            "Melatonin": "Supplement that can help regulate sleep-wake cycles.",
-            "Quetiapine": "Antipsychotic also used for mood stabilization.",
-            "Olanzapine": "Antipsychotic used for schizophrenia and bipolar disorder.",
-            "Risperidone": "Antipsychotic for schizophrenia and some mood disorders.",
-            "Aripiprazole": "Antipsychotic also used as an add-on for depression.",
-            "Haloperidol": "Older antipsychotic for severe agitation or psychosis.",
-            "Lithium": "Mood stabilizer for bipolar disorder; requires blood-level monitoring.",
-            "Valproate (Sodium Valproate)": "Mood stabilizer and anticonvulsant.",
-            "Lamotrigine": "Anticonvulsant also used as a mood stabilizer.",
-            "Carbamazepine": "Anticonvulsant also used for nerve pain and mood stabilization.",
-            "Levetiracetam": "Anticonvulsant used for seizure control.",
-            "Phenytoin": "Older anticonvulsant for seizure control.",
-            "Methylphenidate": "Stimulant used to treat ADHD.",
-            "Atomoxetine": "Non-stimulant medicine used to treat ADHD.",
-            "Donepezil": "Helps with memory symptoms in Alzheimer's disease.",
-            "Memantine": "Used for moderate-to-severe Alzheimer's disease.",
-            "Levodopa-Carbidopa": "Core combination treatment for Parkinson's disease tremors.",
-            "Pramipexole": "Used for Parkinson's disease and restless legs syndrome.",
+            "Mirtazapine / Bupropion": "Helps with mood and, in some cases, sleep or smoking cessation.",
         },
     },
-    "Muscle, Bone & Joint": {
-        "rx": True,
-        "items": {
-            "Cyclobenzaprine": "Muscle relaxant for short-term muscle spasm relief.",
-            "Methocarbamol": "Muscle relaxant for acute musculoskeletal pain.",
-            "Baclofen": "Muscle relaxant for spasticity-related conditions.",
-            "Tizanidine": "Muscle relaxant for muscle spasms and tightness.",
-            "Allopurinol": "Prevents gout attacks by lowering uric acid.",
-            "Febuxostat": "Alternative uric-acid-lowering medicine for gout.",
-            "Colchicine": "Relieves pain during an acute gout flare-up.",
-            "Calcium Carbonate": "Supplements bone health.",
-            "Calcium Citrate": "Easier-to-absorb calcium supplement.",
-            "Vitamin D3 (Cholecalciferol)": "Essential for bone and immune health.",
-            "Alendronate": "Bisphosphonate that strengthens bone to prevent osteoporosis.",
-            "Risedronate": "Bisphosphonate for osteoporosis treatment.",
-            "Zoledronic Acid": "Injectable bisphosphonate for osteoporosis (hospital/clinic administered).",
-            "Denosumab": "Injectable medicine that slows bone loss in osteoporosis.",
-            "Teriparatide": "Injectable medicine that builds new bone in severe osteoporosis.",
-            "Glucosamine Sulfate": "Supports joint flexibility and cushioning.",
-            "Chondroitin Sulfate": "Supports joint health and cartilage cushioning.",
-            "Methotrexate (Low Dose)": "Used for rheumatoid arthritis and some autoimmune conditions.",
-            "Hydroxychloroquine": "Used for rheumatoid arthritis and lupus.",
-            "Sulfasalazine": "Reduces inflammation in rheumatoid arthritis and some bowel disease.",
-            "Leflunomide": "Disease-modifying medicine for rheumatoid arthritis.",
-            "Etanercept": "Biologic injection for moderate-to-severe rheumatoid arthritis.",
-            "Adalimumab": "Biologic injection for rheumatoid arthritis, psoriasis and related conditions.",
-            "Dexamethasone": "Potent steroid for severe inflammation and allergic reactions.",
-            "Prednisone": "Oral steroid for severe inflammation or allergic reactions.",
-            "Prednisolone": "Oral steroid similar to prednisone, often used in children.",
-            "Methylprednisolone": "Steroid used for acute, severe inflammatory flares.",
-            "Hydrocortisone Cream": "Mild topical steroid for skin inflammation (often OTC at low strength).",
-            "Betamethasone Cream": "Stronger topical steroid for stubborn skin inflammation.",
-            "Triamcinolone Cream": "Mid-strength topical steroid for eczema/psoriasis patches.",
-        },
-    },
-    "Vitamins & Supplements": {
+    "Muscle & Bone": {
         "rx": False,
         "items": {
-            "Folic Acid": "Crucial for blood health and pregnancy; prevents neural tube defects.",
-            "Ferrous Sulfate": "Iron supplement for anemia and low energy.",
-            "Ferrous Fumarate": "Alternative iron supplement, sometimes gentler on the stomach.",
-            "Iron Bisglycinate": "Gentler-absorbed iron supplement for sensitive stomachs.",
-            "Multivitamin": "General daily supplement covering multiple nutrients.",
-            "Vitamin C": "Antioxidant that supports immunity and skin health.",
-            "Vitamin E": "Antioxidant that supports skin and cell health.",
-            "Vitamin K2": "Helps direct calcium to bones rather than arteries.",
-            "Vitamin A": "Supports vision and immune function (avoid excess in pregnancy).",
-            "Zinc": "Supports immune system function and wound healing.",
-            "Selenium": "Supports thyroid and antioxidant function.",
-            "Omega-3 Fish Oil": "Supports heart and brain health.",
-            "Probiotic (multi-strain)": "Supports gut flora balance and digestion.",
-            "Vitamin B12 (Cyanocobalamin)": "Boosts energy and supports nerve health.",
-            "Vitamin B12 (Methylcobalamin)": "Form of B12 that supports nerve repair.",
-            "Vitamin B-Complex": "Group of B vitamins supporting energy and metabolism.",
-            "Magnesium Oxide": "Common, less-absorbable magnesium supplement form.",
-            "Magnesium Glycinate": "Better-absorbed magnesium, often used for sleep/relaxation.",
-            "Coenzyme Q10": "Antioxidant supplement that supports heart and cellular energy.",
-            "Biotin": "Supports hair, skin and nail health.",
-            "Collagen Peptides": "Supplement marketed for skin and joint support.",
-            "Ashwagandha": "Adaptogenic herb used for stress management.",
-            "Turmeric / Curcumin": "Natural anti-inflammatory supplement.",
-            "Ginger Extract": "Natural remedy that can ease nausea.",
-            "Fish Oil (EPA/DHA)": "Concentrated omega-3 supplement for heart and joint health.",
-            "Calcium + Vitamin D Combo": "Common combination supplement for bone health.",
-            "Glucosamine + Chondroitin Combo": "Popular joint-support supplement combination.",
-            "Prenatal Multivitamin": "Formulated for pregnancy; always confirm with an obstetrician.",
-            "Electrolyte Powder (ORS-style)": "Replaces salts and fluids lost through sweat or illness.",
-            "Melatonin Supplement": "Over-the-counter aid for occasional sleep difficulty.",
+            "Cyclobenzaprine / Methocarbamol / Baclofen / Tizanidine": "Prescription muscle relaxants.",
+            "Allopurinol / Colchicine": "Prevents or relieves gout attacks (prescription).",
+            "Calcium Carbonate / Calcium Citrate": "Supplements bone health.",
+            "Vitamin D3": "Essential for bone and immune health.",
+            "Glucosamine / Chondroitin": "Supports joint flexibility and cushioning.",
+            "Dexamethasone / Prednisone / Methylprednisolone": "Potent steroids for severe inflammation (prescription).",
+            "Hydrocortisone": "Mild topical steroid cream for skin inflammation (often OTC at low strength).",
         },
     },
-    "Skin (Dermatology)": {
+    "Supplements & Essentials": {
         "rx": False,
         "items": {
-            "Benzoyl Peroxide": "Kills acne-causing bacteria and unclogs pores.",
-            "Salicylic Acid": "Exfoliates and clears pores for acne and warts.",
+            "Folic Acid": "Crucial for blood health and pregnancy.",
+            "Ferrous Sulfate": "Iron supplement for anemia/low energy.",
+            "Multivitamin": "General daily supplement for health.",
+            "Vitamin C / Vitamin E / Vitamin K2": "Antioxidant and general health support.",
+            "Zinc / Selenium": "Supports immune and thyroid function.",
+            "Omega-3": "Fish oil for heart and brain health.",
+            "Probiotic": "Helps with gut health and digestion.",
+            "Vitamin B12 / B-Complex": "Boosts energy and nerve health.",
+            "Magnesium (Oxide / Glycinate)": "Supports muscle and nerve function.",
+            "Ashwagandha / Turmeric / Ginger": "Herbal supplements for stress, inflammation and nausea.",
+        },
+    },
+    "Skin, Eyes, & Ears": {
+        "rx": False,
+        "items": {
+            "Benzoyl Peroxide / Salicylic Acid": "Kills bacteria and clears pores for acne.",
             "Adapalene": "Retinoid for deep acne prevention (prescription in many countries).",
-            "Tretinoin": "Prescription retinoid for acne and skin renewal.",
-            "Isotretinoin": "Oral retinoid for severe, resistant acne (closely monitored prescription).",
-            "Clindamycin Gel": "Topical antibiotic gel for acne.",
-            "Azelaic Acid": "Treats acne and reduces redness/pigmentation.",
-            "Hydroquinone": "Lightens dark spots/hyperpigmentation (prescription in many countries).",
-            "Calamine Lotion": "Soothes itchy bug bites or rashes.",
-            "Permethrin Cream": "Treats scabies or lice infestations.",
-            "Ketoconazole Shampoo": "Fights stubborn dandruff and scalp fungus.",
-            "Selenium Sulfide Shampoo": "Anti-dandruff and anti-fungal scalp shampoo.",
-            "Coal Tar Shampoo/Cream": "Used for psoriasis and stubborn dandruff.",
-            "Calcipotriol Cream": "Vitamin D-derived cream for psoriasis plaques (prescription).",
-            "Silver Sulfadiazine Cream": "Antimicrobial cream for burn wound care.",
-            "Mupirocin Ointment": "Topical antibiotic for small infected skin areas.",
-            "Minoxidil (Topical)": "Over-the-counter treatment that may help with hair thinning.",
-            "Finasteride (Topical/Oral, low dose)": "Prescription option for male pattern hair loss.",
-            "Ceramide Moisturizer": "Repairs and protects the skin's natural barrier.",
-            "Urea Cream": "Intensive moisturizer for very dry, cracked skin.",
-            "Petrolatum/Vaseline": "Basic skin-barrier protectant for dry or irritated skin.",
-            "Antihistamine Cream": "Topical relief for mild itching (oral antihistamines are often preferred).",
-            "Diphenhydramine Cream": "Topical antihistamine for itchy insect bites or rashes.",
+            "Calamine": "Relieves itchy bug bites or rashes.",
+            "Ketoconazole (shampoo)": "Fights stubborn dandruff and fungus.",
+            "Timolol / Latanoprost": "Prescription eye drops for glaucoma.",
+            "Antibiotic eye/ear drops (e.g. Ciprofloxacin, Ofloxacin)": "For bacterial eye or ear infections (prescription).",
+            "Sodium Hyaluronate (artificial tears)": "Lubricates dry eyes.",
+            "Povidone-Iodine / Chlorhexidine": "Antiseptics to clean wounds or as a mouthwash.",
         },
     },
-    "Eyes, Ears & Dental": {
-        "rx": False,
-        "items": {
-            "Sodium Hyaluronate Eye Drops": "Artificial tears that lubricate dry eyes.",
-            "Carboxymethylcellulose Eye Drops": "Another common artificial-tears formulation.",
-            "Chloramphenicol Eye Drops": "Antibiotic drops for bacterial eye infections (prescription).",
-            "Ciprofloxacin Eye Drops": "Antibiotic drops for bacterial eye infections (prescription).",
-            "Olopatadine Eye Drops": "Antihistamine eye drops for allergic conjunctivitis.",
-            "Timolol Eye Drops": "Lowers eye pressure in glaucoma (prescription).",
-            "Latanoprost Eye Drops": "Lowers eye pressure in glaucoma (prescription).",
-            "Brimonidine Eye Drops": "Lowers eye pressure in glaucoma (prescription).",
-            "Ofloxacin Ear Drops": "Antibiotic drops for outer or middle ear infections.",
-            "Carbamide Peroxide Ear Drops": "Helps soften and remove excess earwax.",
-            "Fluocinolone Ear Drops": "Steroid drops for ear canal inflammation (prescription).",
-            "Chlorhexidine Mouthwash": "Antiseptic mouthwash for gum infections or after dental work.",
-            "Povidone-Iodine Mouthwash/Gargle": "Antiseptic gargle for mouth or throat infections.",
-            "Benzocaine Gel": "Numbs minor mouth or gum pain.",
-            "Lidocaine Gel (Oral)": "Prescription-strength numbing gel for painful mouth sores.",
-            "Fluoride Mouthwash": "Strengthens enamel and helps prevent cavities.",
-            "Triamcinolone Oral Paste": "Treats painful mouth ulcers (prescription).",
-        },
-    },
-    "Women's Health & Hormones": {
+    "Other Prescription Essentials": {
         "rx": True,
         "items": {
-            "Combined Oral Contraceptive Pill": "Hormonal birth control; also used to regulate cycles (prescription).",
-            "Progesterone-Only Pill": "Hormonal contraceptive option (prescription).",
-            "Emergency Contraceptive Pill": "Used to prevent pregnancy after unprotected intercourse.",
-            "Medroxyprogesterone": "Hormonal treatment for irregular periods or contraception.",
-            "Clomiphene": "Used to stimulate ovulation in fertility treatment.",
-            "Letrozole (Fertility Use)": "Also used off-label to stimulate ovulation.",
-            "Mefenamic Acid (Period Pain)": "NSAID commonly used for menstrual cramps.",
-            "Tranexamic Acid": "Reduces heavy menstrual bleeding.",
-            "Folic Acid (Pregnancy)": "Recommended before and during early pregnancy.",
-            "Iron + Folic Acid Combo": "Common antenatal supplement combination.",
-            "Progesterone Supplements": "Used in certain pregnancy or fertility situations (prescription).",
-            "Hormone Replacement Therapy (HRT)": "Estrogen (± progesterone) for menopausal symptoms (prescription).",
-            "Clotrimazole Vaginal Cream": "Treats vaginal yeast infections.",
-            "Metronidazole Vaginal Gel": "Treats bacterial vaginosis.",
-            "Fluconazole (Vaginal Yeast Infection)": "Single-dose oral treatment for yeast infections.",
-        },
-    },
-    "Urology & Men's Health": {
-        "rx": True,
-        "items": {
-            "Tamsulosin": "Relaxes prostate/bladder muscles for urinary symptoms.",
-            "Alfuzosin": "Alpha-blocker for enlarged-prostate urinary symptoms.",
-            "Finasteride": "Shrinks enlarged prostate over time; also used for hair loss.",
-            "Dutasteride": "Similar to finasteride for enlarged prostate.",
-            "Sildenafil": "Treats erectile dysfunction.",
-            "Tadalafil": "Longer-acting treatment for erectile dysfunction.",
-            "Oxybutynin": "Controls overactive bladder symptoms.",
-            "Tolterodine": "Reduces urinary urgency in overactive bladder.",
-            "Solifenacin": "Once-daily medicine for overactive bladder.",
-            "Mirabegron": "Alternative overactive-bladder medicine with a different mechanism.",
-            "Phenazopyridine": "Short-term relief of pain/burning from a urinary infection.",
-            "Desmopressin (Bedwetting)": "Reduces nighttime urine production in enuresis.",
-        },
-    },
-    "Oncology & Autoimmune Support": {
-        "rx": True,
-        "items": {
-            "Tamoxifen": "Hormone therapy used in breast cancer care.",
-            "Anastrozole": "Aromatase inhibitor used in breast cancer maintenance.",
-            "Letrozole (Oncology Use)": "Aromatase inhibitor used in breast cancer treatment.",
-            "Methotrexate (Oncology Dose)": "Chemotherapy agent at higher doses (closely monitored).",
-            "Cyclophosphamide": "Chemotherapy agent used across several cancer types.",
-            "Cisplatin": "Chemotherapy agent used in solid-tumor cancers.",
-            "Rituximab": "Biologic used in certain lymphomas and autoimmune conditions.",
-            "Azathioprine": "Immunosuppressant used in autoimmune disease and transplant care.",
-            "Mycophenolate": "Immunosuppressant used in autoimmune disease and transplant care.",
-            "Tacrolimus": "Immunosuppressant used after organ transplant or for severe eczema (topical form).",
-            "Cyclosporine": "Immunosuppressant used in autoimmune disease and transplant care.",
-            "Ondansetron (Chemo Nausea)": "Commonly used to prevent chemotherapy-related nausea.",
-        },
-    },
-    "Pediatric OTC Essentials": {
-        "rx": False,
-        "items": {
-            "Paracetamol (Pediatric Syrup)": "Weight-based fever/pain reliever for children — always use the label's dosing chart.",
-            "Ibuprofen (Pediatric Syrup)": "Weight-based fever/pain reliever for children over 6 months — check the label.",
-            "Oral Rehydration Salts (Pediatric)": "Replaces fluids lost to diarrhea or vomiting in children.",
-            "Zinc Sulfate Syrup": "Often given alongside ORS for childhood diarrhea (per pediatric guidance).",
-            "Saline Nasal Drops": "Gentle way to clear a baby's blocked nose.",
-            "Gripe Water": "Traditional remedy for infant colic; evidence is limited — ask your pediatrician.",
-            "Pediatric Multivitamin Drops": "General supplement for growing children, per pediatrician guidance.",
-            "Vitamin D Drops (Infant)": "Commonly recommended for breastfed infants — confirm dose with your pediatrician.",
-            "Cetirizine (Pediatric Drops)": "Weight/age-based antihistamine for children's allergies.",
-            "Calamine Lotion (Pediatric)": "Soothes childhood rashes, bites, and chickenpox itching.",
+            "Tamsulosin / Finasteride / Dutasteride": "Used for prostate conditions.",
+            "Sildenafil / Tadalafil": "Treats erectile dysfunction.",
+            "Oxybutynin / Tolterodine": "Controls overactive bladder.",
+            "Tamoxifen / Anastrozole / Letrozole": "Hormone therapy in breast cancer care.",
+            "Methotrexate / Hydroxychloroquine / Sulfasalazine": "Used for autoimmune and inflammatory arthritis.",
+            "Levodopa / Carbidopa": "Treats tremors in Parkinson's disease.",
+            "Donepezil": "Helps with memory in Alzheimer's disease.",
         },
     },
 }
-
-# Total number of individually listed medicines across every category (used in the UI so
-# the count shown always matches what's actually in the database below).
-TOTAL_MEDICINE_COUNT = sum(len(info["items"]) for info in MEDICINE_CATEGORIES.values())
 
 HEALTH_GUIDES = {
     "Diabetes": {
@@ -1103,23 +791,6 @@ def ideal_weight_range_kg(height_cm: float):
     return round(18.5 * h_m ** 2, 1), round(24.9 * h_m ** 2, 1)
 
 
-def compute_age(dob: date, as_of: date) -> int:
-    years = as_of.year - dob.year - ((as_of.month, as_of.day) < (dob.month, dob.day))
-    return max(years, 0)
-
-
-def validate_mobile(number: str):
-    """Return (is_valid, cleaned_digits). Accepts an optional leading country code.
-    Empty input is treated as valid-but-absent (mobile number is optional)."""
-    digits = re.sub(r"[^\d]", "", number or "")
-    if not digits:
-        return True, ""
-    # Accept 10-digit local numbers, or longer numbers that include a country code.
-    if 10 <= len(digits) <= 13:
-        return True, digits
-    return False, digits
-
-
 def bmi_marker_position(bmi: float) -> float:
     # Map a BMI value (visually) onto the 15-40 scale used by the gauge, clamped 0-100%
     lo, hi = 15, 40
@@ -1147,151 +818,61 @@ def _pdf_safe(text: str) -> str:
 
 
 def generate_pdf_bytes(title: str, lines: list) -> bytes:
-    """Build a simple, clean PDF report. Returns None (never raises) if fpdf2 is
-    unavailable or generation fails for any reason, so the app can fall back to a
-    plain-text download instead of crashing."""
+    """Generate a clean multi-page PDF with consistent typography and section hierarchy."""
     if not HAS_FPDF:
         return None
     try:
         pdf = FPDF()
-        pdf.set_auto_page_break(auto=True, margin=15)
-        pdf.add_page()
-        pdf.set_font("Helvetica", "B", 16)
-        pdf.set_text_color(13, 148, 136)
-        pdf.cell(0, 12, _pdf_safe(title), new_x="LMARGIN", new_y="NEXT")
-        pdf.set_draw_color(13, 148, 136)
-        pdf.line(10, pdf.get_y(), 200, pdf.get_y())
-        pdf.ln(6)
-        pdf.set_text_color(30, 41, 59)
-        pdf.set_font("Helvetica", "", 11)
-        for line in lines:
-            safe_line = _pdf_safe(line) or " "
-            if safe_line.startswith("## "):
-                pdf.ln(3)
-                pdf.set_font("Helvetica", "B", 13)
-                pdf.set_text_color(13, 148, 136)
-                pdf.multi_cell(0, 8, safe_line.replace("## ", ""), new_x="LMARGIN", new_y="NEXT")
-                pdf.set_font("Helvetica", "", 11)
-                pdf.set_text_color(30, 41, 59)
-            else:
-                pdf.multi_cell(0, 7, safe_line, new_x="LMARGIN", new_y="NEXT")
-        pdf.ln(6)
-        pdf.set_font("Helvetica", "I", 9)
-        pdf.set_text_color(120, 120, 120)
-        pdf.multi_cell(0, 6, "Generated by Clinical Tool. This report is for general information only and "
-                             "is not a medical diagnosis. Always consult a licensed healthcare professional.",
-                       new_x="LMARGIN", new_y="NEXT")
-        output = pdf.output()
-        return bytes(output)
-    except Exception:
-        return None
-
-
-def generate_bmi_report_pdf(patient: dict, measurements: dict, advice_list: list) -> bytes:
-    """A polished, clinic-style BMI report: header banner, a patient-details table,
-    a measurements/results table, and a recommendations section. Returns None (never
-    raises) on failure so the UI can fall back to a plain-text download."""
-    if not HAS_FPDF:
-        return None
-    try:
-        pdf = FPDF()
+        pdf.set_margins(16, 16, 16)
         pdf.set_auto_page_break(auto=True, margin=18)
         pdf.add_page()
+        pdf.set_title(_pdf_safe(title))
+        pdf.set_author("Clinical Tool | Md Dilshad Amir")
+        pdf.set_font("Helvetica", "B", 17)
+        pdf.set_text_color(13, 105, 98)
+        pdf.multi_cell(0, 9, _pdf_safe(title), new_x="LMARGIN", new_y="NEXT")
+        pdf.set_draw_color(13, 148, 136)
+        pdf.set_line_width(0.8)
+        y = pdf.get_y() + 1
+        pdf.line(16, y, 194, y)
+        pdf.ln(7)
 
-        # --- Header banner ---
-        pdf.set_fill_color(13, 148, 136)
-        pdf.rect(0, 0, 210, 28, style="F")
-        pdf.set_xy(10, 7)
-        pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", "B", 18)
-        pdf.cell(0, 8, _pdf_safe("CLINICAL TOOL"), new_x="LMARGIN", new_y="NEXT")
-        pdf.set_x(10)
-        pdf.set_font("Helvetica", "", 11)
-        pdf.cell(0, 7, _pdf_safe("BMI & Health Assessment Report"), new_x="LMARGIN", new_y="NEXT")
-        pdf.ln(14)
+        for raw in lines:
+            line = _pdf_safe(str(raw))
+            if not line.strip():
+                pdf.ln(2)
+                continue
+            if line.startswith("## "):
+                line = line[3:]
+            if line in {
+                "CLINICAL TOOL | BMI ASSESSMENT REPORT", "PATIENT DETAILS",
+                "MEASUREMENT DETAILS", "HEALTH CONTEXT", "GENERAL CONSIDERATIONS",
+                "IMPORTANT INTERPRETATION & LIMITATIONS"
+            }:
+                pdf.ln(3)
+                pdf.set_fill_color(232, 246, 244)
+                pdf.set_text_color(13, 105, 98)
+                pdf.set_font("Helvetica", "B", 11)
+                pdf.multi_cell(0, 8, line, fill=True, new_x="LMARGIN", new_y="NEXT")
+                pdf.set_text_color(35, 45, 55)
+                pdf.set_font("Helvetica", "", 9.5)
+            else:
+                pdf.set_text_color(35, 45, 55)
+                pdf.set_font("Helvetica", "", 9.5)
+                pdf.multi_cell(0, 6, line, new_x="LMARGIN", new_y="NEXT")
 
-        pdf.set_text_color(30, 41, 59)
-        pdf.set_font("Helvetica", "I", 9)
-        pdf.set_text_color(100, 116, 139)
-        pdf.cell(0, 6, _pdf_safe(f"Report generated: {datetime.now().strftime('%d %b %Y, %I:%M %p')}"
-                                  f"    |    Report ID: {patient.get('report_id', '-')}"),
-                 new_x="LMARGIN", new_y="NEXT")
-        pdf.ln(4)
-
-        # --- Patient details table ---
-        pdf.set_text_color(13, 148, 136)
-        pdf.set_font("Helvetica", "B", 13)
-        pdf.cell(0, 8, _pdf_safe("Patient Details"), new_x="LMARGIN", new_y="NEXT")
-        pdf.set_font("Helvetica", "", 10.5)
-        pdf.set_text_color(30, 41, 59)
-        pdf.set_draw_color(203, 213, 225)
-        pdf.set_fill_color(236, 253, 250)
-
-        patient_rows = [
-            ("Full Name", patient.get("name", "-")),
-            ("Age / Date of Birth", patient.get("age_dob", "-")),
-            ("Mobile Number", patient.get("mobile", "Not provided")),
-            ("Measurement Date", patient.get("measurement_date", "-")),
-        ]
-        with pdf.table(col_widths=(60, 120), text_align=("LEFT", "LEFT"),
-                        borders_layout="HORIZONTAL_LINES", line_height=7) as table:
-            for label, value in patient_rows:
-                row = table.row()
-                row.cell(_pdf_safe(label))
-                row.cell(_pdf_safe(str(value)))
-        pdf.ln(4)
-
-        # --- Measurements / results table ---
-        pdf.set_font("Helvetica", "B", 13)
-        pdf.set_text_color(13, 148, 136)
-        pdf.cell(0, 8, _pdf_safe("Measurements & Results"), new_x="LMARGIN", new_y="NEXT")
-        pdf.set_font("Helvetica", "", 10.5)
-        pdf.set_text_color(30, 41, 59)
-
-        result_rows = [
-            ("Height", measurements.get("height", "-")),
-            ("Weight", measurements.get("weight", "-")),
-            ("Body Mass Index (BMI)", measurements.get("bmi", "-")),
-            ("BMI Category", measurements.get("category", "-")),
-            ("Healthy Weight Range (for height)", measurements.get("healthy_range", "-")),
-            ("Body / Activity Type", measurements.get("body_type", "-")),
-            ("Noted Health Conditions", measurements.get("conditions", "None reported")),
-        ]
-        with pdf.table(col_widths=(70, 110), text_align=("LEFT", "LEFT"),
-                        borders_layout="HORIZONTAL_LINES", line_height=7) as table:
-            for label, value in result_rows:
-                row = table.row()
-                row.cell(_pdf_safe(label))
-                row.cell(_pdf_safe(str(value)))
         pdf.ln(5)
-
-        # --- Recommendations ---
-        pdf.set_font("Helvetica", "B", 13)
-        pdf.set_text_color(13, 148, 136)
-        pdf.cell(0, 8, _pdf_safe("Recommendations"), new_x="LMARGIN", new_y="NEXT")
-        pdf.set_font("Helvetica", "", 10.5)
-        pdf.set_text_color(30, 41, 59)
-        for point in advice_list:
-            pdf.multi_cell(0, 7, _pdf_safe(f"-  {point}"), new_x="LMARGIN", new_y="NEXT")
-        pdf.ln(6)
-
-        # --- Footer / disclaimer ---
-        pdf.set_draw_color(203, 213, 225)
-        pdf.line(10, pdf.get_y(), 200, pdf.get_y())
+        pdf.set_draw_color(210, 220, 225)
+        pdf.line(16, pdf.get_y(), 194, pdf.get_y())
         pdf.ln(3)
-        pdf.set_font("Helvetica", "I", 8.5)
-        pdf.set_text_color(120, 120, 120)
+        pdf.set_font("Helvetica", "I", 8)
+        pdf.set_text_color(100, 110, 120)
         pdf.multi_cell(
-            0, 5.5,
-            _pdf_safe(
-                "This report is a general screening summary generated by Clinical Tool. BMI does not "
-                "account for muscle mass, body composition, age, or ethnicity, and is not a medical "
-                "diagnosis. Please consult a qualified healthcare professional for personalized advice. "
-                "Developed by Md Dilshad Amir."
-            ),
-            new_x="LMARGIN", new_y="NEXT",
+            0, 4.5,
+            "Clinical Tool | Educational information only. This document is not a diagnosis, "
+            "medical certificate, prescription, or substitute for advice from a qualified healthcare professional.",
+            new_x="LMARGIN", new_y="NEXT"
         )
-
         return bytes(pdf.output())
     except Exception:
         return None
@@ -1329,6 +910,9 @@ def show_footer_disclaimer():
 # LOCAL CHATBOT ENGINE — entirely rule-based, runs in-process, zero external API calls
 # and zero running cost. It only ever answers from the app's own data above.
 # ---------------------------------------------------------------------------------------
+import difflib
+import re
+
 
 def _contains_any(text: str, phrases: list) -> bool:
     return any(p in text for p in phrases)
@@ -1459,6 +1043,19 @@ def generate_bot_reply(user_text: str) -> str:
     )
 
 
+
+# ======================================================================================
+# LOCAL HEALTH ASSISTANT — no API key, account, or paid AI service required
+# ======================================================================================
+
+def stream_ai_reply(history):
+    """Use the built-in local rule-based assistant; no external AI API is called."""
+    if not history:
+        yield "Tell me what you would like help understanding."
+        return
+    yield generate_bot_reply(history[-1].get("content", ""))
+
+
 # ======================================================================================
 # 5. SESSION STATE
 # ======================================================================================
@@ -1501,6 +1098,7 @@ st.session_state.active_page = selection
 
 st.sidebar.markdown("---")
 st.sidebar.info("👨‍💻 Developed by **Md Dilshad Amir**\n\nFeedback: mddilshadamir@gmail.com")
+st.sidebar.caption("AI status: " + ("Connected" if ai_is_configured() else "API key not configured"))
 show_emergency_banner_sidebar = st.sidebar.container()
 with show_emergency_banner_sidebar:
     st.markdown(
@@ -1527,7 +1125,7 @@ def page_home():
     show_emergency_banner()
 
     tiles = [
-        ("💬", "AI Assistant", "Chat about a symptom, medicine, or specialist — free, built-in, instant."),
+        ("💬", "AI Assistant", "A conversational health-information assistant with live AI when configured."),
         ("🔍", "Find a Doctor", "Match your concern to the right specialist, instantly."),
         ("💊", "Medicine Database", "Look up common medicines, grouped by category."),
         ("⚖️", "BMI Calculator", "Track your BMI over time with a downloadable PDF report."),
@@ -1602,50 +1200,61 @@ def page_find_doctor():
 
 
 # ======================================================================================
-# 8B. PAGE: AI ASSISTANT (local, rule-based chatbot — no external API, no running cost)
+# 8B. PAGE: HEALTH ASSISTANT (local, rule-based chatbot — no external AI API)
 # ======================================================================================
 
 def page_chatbot():
-    st.markdown("## 💬 AI Health Assistant")
-    st.caption("A free, built-in assistant — it runs entirely inside this app "
-               "(no external AI service, no API cost) and answers only from the data in "
-               "this app's Symptom Checker and Medicine Database.")
-    show_emergency_banner()
+    st.markdown("## 💬 Clinical AI Assistant")
+    st.caption("A WhatsApp-inspired local health conversation — general information, not a doctor.")
+    status = "🟢 Local assistant · no API key or subscription required"
+    st.markdown(f"<div class='chat-shell'><div class='chat-note'>🔒 Conversation stays in this browser session · Not saved to a medical record</div><div class='chat-status'>{status}</div>", unsafe_allow_html=True)
+
+    st.info("Runs locally with built-in health-information rules. No AI API key, external AI account, or per-message API charge is needed. Responses are limited to the topics covered by the built-in knowledge base.")
+    st.warning("Do not use this chat for emergencies. Do not share highly sensitive identifiers. Never use its replies as a prescription.")
+
+    starters = [
+        "Help me understand my symptoms",
+        "Explain a medicine in simple words",
+        "Prepare questions for my doctor",
+        "Build a healthy daily routine",
+    ]
+    cols = st.columns(2)
+    for i, prompt in enumerate(starters):
+        if cols[i % 2].button(prompt, key=f"chat_starter_{i}", use_container_width=True):
+            st.session_state.pending_chat_prompt = prompt
+            st.rerun()
 
     for msg in st.session_state.chat_messages:
         with st.chat_message(msg["role"], avatar="🩺" if msg["role"] == "assistant" else "🧑"):
             st.markdown(msg["content"])
 
-    prompt = st.chat_input("Describe a symptom, ask about a medicine, or ask which doctor to see…")
+    prompt = st.chat_input("Message Clinical Assistant…")
+    if not prompt and st.session_state.get("pending_chat_prompt"):
+        prompt = st.session_state.pop("pending_chat_prompt")
     if prompt:
         st.session_state.chat_messages.append({"role": "user", "content": prompt})
         with st.chat_message("user", avatar="🧑"):
             st.markdown(prompt)
-
         with st.chat_message("assistant", avatar="🩺"):
-            placeholder = st.empty()
-            placeholder.markdown("<span class='typing-dot'></span><span class='typing-dot'></span>"
-                                  "<span class='typing-dot'></span>", unsafe_allow_html=True)
-            reply = generate_bot_reply(prompt)
-
-            def _stream():
-                import time
-                words = reply.split(" ")
-                buffer = ""
-                for w in words:
-                    buffer += w + " "
-                    yield w + " "
-                    time.sleep(0.012)
-
-            placeholder.empty()
-            st.write_stream(_stream())
-
+            reply = st.write_stream(stream_ai_reply(st.session_state.chat_messages))
         st.session_state.chat_messages.append({"role": "assistant", "content": reply})
 
-    if st.button("🗑️ Clear conversation"):
-        st.session_state.chat_messages = st.session_state.chat_messages[:1]
-        st.rerun()
-
+    st.markdown("</div>", unsafe_allow_html=True)
+    left, right = st.columns(2)
+    with left:
+        transcript = "\\n\\n".join(
+            ("You: " if m["role"] == "user" else "Clinical Assistant: ") + m["content"]
+            for m in st.session_state.chat_messages
+        )
+        st.download_button("⬇️ Export conversation", transcript, "clinical_tool_conversation.txt",
+                           mime="text/plain", use_container_width=True)
+    with right:
+        if st.button("🗑️ Clear conversation", use_container_width=True):
+            st.session_state.chat_messages = [{
+                "role": "assistant",
+                "content": "Hello! 👋 I'm your Clinical Tool assistant. What would you like help understanding today?"
+            }]
+            st.rerun()
     show_footer_disclaimer()
 
 
@@ -1653,55 +1262,101 @@ def page_chatbot():
 # 9. PAGE: MEDICINE DATABASE
 # ======================================================================================
 
+@st.cache_data(ttl=86400, show_spinner=False)
+def load_rxnorm_ingredients():
+    """Load a broad ingredient-name index from the public NIH RxNorm API.
+    Names only: this is not a prescribing, dosage, or brand-equivalence database.
+    """
+    url = "https://rxnav.nlm.nih.gov/REST/allconcepts.json"
+    response = requests.get(url, params={"tty": "IN"}, timeout=20)
+    response.raise_for_status()
+    payload = response.json()
+    names = []
+    for group in payload.get("minConceptGroup", {}).get("minConcept", []) or []:
+        name = (group.get("name") or "").strip()
+        rxcui = str(group.get("rxcui") or "").strip()
+        if name and rxcui:
+            names.append({"name": name, "rxcui": rxcui})
+    # Stable unique list; cap the in-app index at 5,000 to keep rendering responsive.
+    unique = {}
+    for item in names:
+        unique.setdefault(item["name"].casefold(), item)
+    return sorted(unique.values(), key=lambda x: x["name"].casefold())[:5000]
+
+
 def page_medicine_db():
-    st.markdown("## 💊 Pharmaceutical Reference")
-    m1, m2 = st.columns(2)
-    m1.metric("Medicines in database", f"{TOTAL_MEDICINE_COUNT}+")
-    m2.metric("Categories", len(MEDICINE_CATEGORIES))
+    st.markdown("## 💊 Medicine & Ingredient Reference")
+    st.caption("Search generic ingredient names and browse educational reference entries. This is not a prescribing tool.")
     st.markdown(
-        "<div class='emergency-banner' style='border-left-color:#6366f1; background:linear-gradient(90deg, rgba(99,102,241,0.18), rgba(99,102,241,0.03));'>"
-        "ℹ️ This is a general information reference, <b>not</b> a recommendation to use any medicine. "
-        "Many entries require a doctor's prescription. Always confirm dosage and suitability with a "
-        "pharmacist or doctor, especially for children, pregnant or breastfeeding people, the elderly, "
-        "or anyone on other medications.</div>",
-        unsafe_allow_html=True,
+        "<div class='emergency-banner' style='border-left-color:#6366f1;'>"
+        "This reference is for identification and education only. A search result is not a "
+        "recommendation to take a medicine. It does not provide dosage, diagnose illness, or "
+        "confirm availability/brand equivalence in India. Never start, stop, or combine medicines "
+        "without advice from a qualified doctor or pharmacist. Antibiotics, steroids, blood thinners, "
+        "opioids, psychiatric medicines and other prescription medicines need professional supervision."
+        "</div>", unsafe_allow_html=True,
     )
 
-    all_names = {}
-    for cat, info in MEDICINE_CATEGORIES.items():
+    curated = {}
+    for category, info in MEDICINE_CATEGORIES.items():
         for name, desc in info["items"].items():
-            all_names[name] = (desc, cat, info["rx"])
+            curated[name.casefold()] = {
+                "name": name, "description": desc, "category": category,
+                "rx": bool(info["rx"]), "source": "Curated app reference"
+            }
 
-    search_med = st.text_input("🔎 Search for a medicine", placeholder="Start typing a name…")
+    with st.spinner("Loading the searchable ingredient catalogue…"):
+        try:
+            rx_items = load_rxnorm_ingredients()
+            online_ok = True
+        except Exception:
+            rx_items = []
+            online_ok = False
 
-    if search_med:
-        matches = [m for m in all_names if search_med.lower() in m.lower()]
-        if matches:
-            st.caption(f"Found {len(matches)} match(es).")
-            for name in matches:
-                desc, cat, rx = all_names[name]
-                badge = "<span class='badge badge-rx'>Rx ONLY</span>" if rx else "<span class='badge badge-green'>Often OTC</span>"
-                st.markdown(
-                    f"<div class='card'><h4 style='margin:0 0 6px;'>{name} {badge}</h4>"
-                    f"<p>{desc}</p><p style='color:#94a3b8; font-size:0.8rem; margin:0;'>Category: {cat}</p></div>",
-                    unsafe_allow_html=True,
-                )
-        else:
-            st.warning(f"No matches found among the {TOTAL_MEDICINE_COUNT}+ medicines in this database.")
-            st.link_button(
-                f"Search the web for '{search_med}'",
-                f"https://www.google.com/search?q={urllib.parse.quote(search_med + ' uses dosage')}",
-            )
+    if online_ok:
+        st.success(f"Ingredient index loaded: {len(rx_items):,} searchable generic ingredient entries (RxNorm).")
     else:
-        st.info(f"💡 Browse {TOTAL_MEDICINE_COUNT}+ medicines by category below, or type above to search instantly.")
+        st.warning("The external ingredient index is temporarily unavailable. Showing the built-in reference list.")
+
+    query = st.text_input(
+        "Search medicine / generic ingredient",
+        placeholder="e.g. paracetamol, amoxicillin, metformin…",
+        help="Search by generic ingredient name. Brand names may not be included."
+    ).strip().casefold()
+
+    if query:
+        curated_matches = [
+            item for item in curated.values()
+            if query in item["name"].casefold() or query in item["description"].casefold()
+        ]
+        rx_matches = [
+            item for item in rx_items if query in item["name"].casefold()
+        ][:100]
+        seen = {x["name"].casefold() for x in curated_matches}
+        rx_matches = [x for x in rx_matches if x["name"].casefold() not in seen]
+        st.caption(f"{len(curated_matches) + len(rx_matches)} result(s) shown (maximum 100 external matches).")
+        for item in curated_matches[:100]:
+            badge = "Prescription supervision" if item["rx"] else "Classification varies by product/country"
+            with st.expander(f"{item['name']}  ·  {item['category']}"):
+                st.write(item["description"])
+                st.caption(f"{badge} · {item['source']}")
+        for item in rx_matches:
+            with st.expander(item["name"]):
+                st.write("Generic ingredient name listed in the NIH RxNorm terminology.")
+                st.caption(f"RxNorm concept ID: {item['rxcui']} · Ingredient listing only; verify clinical use with a professional.")
+        if not curated_matches and not rx_matches:
+            st.info("No matching ingredient found. Try the generic name or a shorter spelling.")
+    else:
+        st.info("Type a medicine or ingredient name to search. Browse the curated reference categories below.")
         tabs = st.tabs(list(MEDICINE_CATEGORIES.keys()))
-        for tab, (cat, info) in zip(tabs, MEDICINE_CATEGORIES.items()):
+        for tab, (category, info) in zip(tabs, MEDICINE_CATEGORIES.items()):
             with tab:
-                badge = "<span class='badge badge-rx'>Mostly Rx</span>" if info["rx"] else "<span class='badge badge-green'>Mostly OTC</span>"
-                st.markdown(f"{badge}", unsafe_allow_html=True)
                 for name, desc in info["items"].items():
                     with st.expander(name):
                         st.write(desc)
+                        st.caption("Prescription status and suitability vary by medicine, strength, patient and country.")
+
+    st.caption("Catalogue source: NIH National Library of Medicine RxNorm terminology. RxNorm is an ingredient terminology index, not a clinical prescribing guide. Verify every medicine with a licensed clinician or pharmacist.")
     show_footer_disclaimer()
 
 
@@ -1710,153 +1365,166 @@ def page_medicine_db():
 # ======================================================================================
 
 def page_bmi():
-    st.markdown("## ⚖️ BMI & Health Assessment")
-    st.caption("Fill in your details for a professional, clinic-style report you can save or share. "
-               "Fields marked **\\*** are required.")
+    st.markdown("## ⚖️ Professional BMI Assessment")
+    st.caption("Enter the required patient details and measurement information to create a printable PDF report.")
+    st.markdown(
+        "<div class='card'><b>Patient information</b><p style='color:#94a3b8;margin-bottom:0;'>"
+        "Your full name is required. Other fields improve the report and provide context for interpreting BMI.</p></div>",
+        unsafe_allow_html=True,
+    )
 
-    with st.form("bmi_form", clear_on_submit=False):
-        st.markdown("#### 🧾 Patient Details")
+    with st.form("bmi_assessment_form", clear_on_submit=False):
+        st.markdown("### 1. Patient details")
         c1, c2 = st.columns(2)
         with c1:
-            user_name = st.text_input("Full Name *", placeholder="e.g. Md Dilshad Amir")
-            dob = st.date_input(
-                "Date of Birth (optional)", value=None,
-                min_value=date(1900, 1, 1), max_value=date.today(),
-            )
+            user_name = st.text_input("Full name *", placeholder="Enter patient's full name")
+            dob = st.date_input("Date of birth", value=date(2000, 1, 1), min_value=date(1900, 1, 1), max_value=date.today())
+            mobile = st.text_input("Mobile number", placeholder="e.g. +91 98765 43210")
         with c2:
-            mobile = st.text_input("Mobile Number (optional)", placeholder="e.g. 98765 43210")
-            last_weighing_date = st.date_input("Measurement / Weighing Date", value=date.today(), max_value=date.today())
+            gender = st.selectbox("Sex (for report context)", ["Prefer not to say", "Female", "Male", "Intersex / Other"])
+            weighing_date = st.date_input("Date of weighing *", value=date.today(), max_value=date.today())
+            patient_id = st.text_input("Patient / record ID (optional)", placeholder="Optional reference number")
 
-        st.markdown("#### 📏 Measurements")
-        c3, c4 = st.columns(2)
+        st.markdown("### 2. Body measurements")
+        c3, c4, c5 = st.columns(3)
         with c3:
             weight = st.number_input("Weight (kg) *", min_value=1.0, max_value=400.0, value=70.0, step=0.1)
-            height_cm = st.number_input("Height (cm) *", min_value=50.0, max_value=250.0, value=170.0, step=0.5)
         with c4:
-            body_type = st.selectbox("Body / Activity Type", ["Average", "Athletic / Gym-goer", "Slim / Ectomorph"])
-            health_conditions = st.multiselect(
-                "Known Health Conditions (optional)",
-                ["Diabetes", "High BP", "Low BP", "Heart-related issues", "Obesity"],
-            )
+            height_cm = st.number_input("Height (cm) *", min_value=50.0, max_value=250.0, value=170.0, step=0.5)
+        with c5:
+            waist_cm = st.number_input("Waist circumference (cm)", min_value=0.0, max_value=250.0, value=0.0, step=0.5,
+                                       help="Optional. Enter 0 if not measured.")
+        c6, c7 = st.columns(2)
+        with c6:
+            body_type = st.selectbox("Body type", ["Not specified", "Average", "Athletic / muscular", "Slim", "Broad / stocky"])
+        with c7:
+            activity = st.selectbox("Usual activity level", ["Not specified", "Sedentary", "Lightly active", "Moderately active", "Very active"])
 
-        submitted = st.form_submit_button("✨ Calculate & Generate Report", type="primary", use_container_width=True)
+        st.markdown("### 3. Health context (optional)")
+        conditions = [
+            "Diabetes", "High blood pressure", "Low blood pressure", "Heart condition",
+            "Thyroid condition", "Kidney condition", "Liver condition", "Pregnancy",
+            "History of eating disorder", "Other / not listed"
+        ]
+        health_conditions = st.multiselect("Known conditions", conditions)
+        current_medicines = st.text_area("Current medicines / supplements", placeholder="List names if the patient chooses to share them. Do not enter doses unless needed for your own record.")
+        notes = st.text_area("Additional notes", placeholder="Optional notes for the clinician or patient record…")
+        consent = st.checkbox("I confirm these details were entered with the patient's knowledge and are accurate to the best of my knowledge.")
+        submitted = st.form_submit_button("Calculate BMI & Generate Report", type="primary", use_container_width=True)
 
     if submitted:
-        # --- Validation ---
         errors = []
-        if not user_name or not user_name.strip():
-            errors.append("Full Name is required.")
-        mobile_ok, mobile_digits = validate_mobile(mobile)
-        if not mobile_ok:
-            errors.append("Mobile number looks invalid — please enter 10 digits (with an optional country code).")
-        if dob is not None and dob > last_weighing_date:
-            errors.append("Date of Birth can't be after the measurement date.")
-
+        if not user_name.strip():
+            errors.append("Full name is compulsory.")
+        if weighing_date > date.today():
+            errors.append("Date of weighing cannot be in the future.")
+        if dob > weighing_date:
+            errors.append("Date of birth cannot be after the weighing date.")
+        if mobile.strip() and not re.fullmatch(r"[+()\-\s\d]{7,20}", mobile.strip()):
+            errors.append("Please enter a valid mobile number or leave it blank.")
+        if not consent:
+            errors.append("Please confirm the patient details before generating the report.")
         if errors:
-            for e in errors:
-                st.error(f"⚠️ {e}")
-            show_footer_disclaimer()
+            for error in errors:
+                st.error(error)
             return
 
-        user_name = user_name.strip()
+        age_years = (weighing_date - dob).days / 365.2425
         bmi = weight / ((height_cm / 100) ** 2)
         status, advice_list = bmi_category(bmi)
         lo_kg, hi_kg = ideal_weight_range_kg(height_cm)
+        adult_interpretation = age_years >= 20
+
+        if not adult_interpretation:
+            interpretation = "Adult BMI categories are not appropriate for this age. A child/teen BMI-for-age percentile assessment by a qualified clinician is needed."
+            status_display = "Age-specific assessment required"
+        else:
+            interpretation = "BMI is a screening measure and should be interpreted alongside clinical history and body composition."
+            status_display = status
 
         if "Diabetes" in health_conditions:
-            advice_list = ["⚠️ Diabetes noted: monitor your glucose regularly and coordinate changes with your doctor."] + advice_list
-        if "High BP" in health_conditions:
-            advice_list = ["⚠️ High BP noted: keep sodium intake low and monitor your blood pressure."] + advice_list
+            advice_list = ["Diabetes noted: discuss weight and nutrition goals with the treating clinician."] + advice_list
+        if "High blood pressure" in health_conditions:
+            advice_list = ["High blood pressure noted: follow the clinician's monitoring and treatment plan."] + advice_list
+        if "Pregnancy" in health_conditions:
+            advice_list = ["Pregnancy noted: standard BMI-based weight advice is not suitable during pregnancy; consult the maternity care team."]
 
         st.session_state.bmi_history.append({
-            "date": last_weighing_date.isoformat(),
-            "weight": weight,
-            "bmi": round(bmi, 2),
+            "date": weighing_date.isoformat(), "weight": weight, "bmi": round(bmi, 2),
+            "name": user_name.strip()
         })
 
-        st.success(f"✅ Report generated for **{user_name}**.")
-
+        st.markdown("### Assessment summary")
         m1, m2, m3 = st.columns(3)
         m1.metric("BMI", f"{bmi:.1f}")
-        m2.metric("Category", status)
-        m3.metric("Healthy weight range", f"{lo_kg}–{hi_kg} kg")
+        m2.metric("Category", status_display)
+        m3.metric("Healthy adult reference range", f"{lo_kg}–{hi_kg} kg" if adult_interpretation else "Not applied")
+        if adult_interpretation:
+            render_bmi_gauge(bmi)
+        st.info(interpretation)
 
-        render_bmi_gauge(bmi)
-
-        st.markdown("#### Recommendations")
+        st.markdown("#### General considerations")
         for point in advice_list:
-            st.markdown(f"✅ {point}")
+            st.markdown(f"- {point}")
 
-        if len(st.session_state.bmi_history) > 1:
-            st.markdown("#### Your BMI Trend")
-            chart_data = {h["date"]: h["bmi"] for h in st.session_state.bmi_history}
-            st.line_chart(chart_data)
+        report_lines = [
+            "CLINICAL TOOL | BMI ASSESSMENT REPORT",
+            "PATIENT DETAILS",
+            f"Full name: {user_name.strip()}",
+            f"Date of birth: {dob.isoformat()}",
+            f"Age on weighing date: {age_years:.1f} years",
+            f"Sex: {gender}",
+            f"Mobile: {mobile.strip() or 'Not provided'}",
+            f"Patient / record ID: {patient_id.strip() or 'Not provided'}",
+            "",
+            "MEASUREMENT DETAILS",
+            f"Date of weighing: {weighing_date.isoformat()}",
+            f"Report generated: {date.today().isoformat()}",
+            f"Height: {height_cm:.1f} cm",
+            f"Weight: {weight:.1f} kg",
+            f"BMI: {bmi:.2f} kg/m²",
+            f"Interpretation: {status_display}",
+            f"Body type (self-reported): {body_type}",
+            f"Activity level: {activity}",
+            f"Waist circumference: {waist_cm:.1f} cm" if waist_cm else "Waist circumference: Not measured",
+            f"Healthy adult reference weight range: {lo_kg}–{hi_kg} kg" if adult_interpretation else "Healthy adult reference weight range: Not applied",
+            "",
+            "HEALTH CONTEXT",
+            f"Known conditions: {', '.join(health_conditions) if health_conditions else 'Not reported'}",
+            f"Current medicines / supplements: {current_medicines.strip() or 'Not provided'}",
+            f"Additional notes: {notes.strip() or 'None'}",
+            "",
+            "GENERAL CONSIDERATIONS",
+        ] + [f"- {item}" for item in advice_list] + [
+            "",
+            "IMPORTANT INTERPRETATION & LIMITATIONS",
+            interpretation,
+            "BMI does not directly measure body fat or diagnose a disease. It may be less informative for muscular people and requires age-specific interpretation for children and adolescents. Pregnancy requires separate clinical assessment.",
+            "This report is an informational record, not a medical diagnosis, prescription, fitness clearance, or substitute for a qualified healthcare professional.",
+        ]
 
-        # --- Build the professional PDF report ---
-        if dob is not None:
-            age = compute_age(dob, last_weighing_date)
-            age_dob_str = f"{age} yrs (DOB: {dob.isoformat()})"
-        else:
-            age_dob_str = "Not provided"
-
-        report_id = f"CT-{last_weighing_date.strftime('%Y%m%d')}-{re.sub(r'[^A-Z]', '', user_name.upper())[:4] or 'PT'}"
-
-        patient = {
-            "name": user_name,
-            "age_dob": age_dob_str,
-            "mobile": mobile_digits if mobile_digits else "Not provided",
-            "measurement_date": last_weighing_date.isoformat(),
-            "report_id": report_id,
-        }
-        measurements = {
-            "height": f"{height_cm:.1f} cm",
-            "weight": f"{weight:.1f} kg",
-            "bmi": f"{bmi:.2f}",
-            "category": status,
-            "healthy_range": f"{lo_kg}–{hi_kg} kg",
-            "body_type": body_type,
-            "conditions": ", ".join(health_conditions) if health_conditions else "None reported",
-        }
-
-        with st.spinner("Generating your professional PDF report…"):
-            pdf_bytes = generate_bmi_report_pdf(patient, measurements, advice_list)
-
+        pdf_bytes = generate_pdf_bytes(f"BMI Assessment — {user_name.strip()}", report_lines)
         if pdf_bytes:
+            safe_filename = re.sub(r"[^A-Za-z0-9_-]+", "_", user_name.strip()).strip("_") or "patient"
             st.download_button(
-                "📥 Download Professional PDF Report",
+                "📄 Download professional BMI PDF",
                 data=pdf_bytes,
-                file_name=f"bmi_report_{user_name.replace(' ', '_')}.pdf",
+                file_name=f"BMI_Assessment_{safe_filename}_{weighing_date.isoformat()}.pdf",
                 mime="application/pdf",
+                type="primary",
                 use_container_width=True,
             )
         else:
-            report_lines = [
-                f"Name: {user_name}", f"Age/DOB: {age_dob_str}", f"Mobile: {patient['mobile']}",
-                f"Measurement date: {last_weighing_date.isoformat()}",
-                f"Height: {height_cm} cm | Weight: {weight} kg",
-                f"BMI: {bmi:.2f} ({status})",
-                f"Healthy weight range: {lo_kg}-{hi_kg} kg",
-                f"Body/activity type: {body_type}",
-                f"Noted conditions: {measurements['conditions']}",
-                "## Recommendations",
-            ] + [f"- {a}" for a in advice_list]
-            st.download_button(
-                "📥 Download Report (text)",
-                data="\n".join(report_lines),
-                file_name=f"bmi_report_{user_name.replace(' ', '_')}.txt",
-                mime="text/plain",
-            )
-            st.caption("PDF generation isn't available right now — install `fpdf2` (see requirements.txt).")
+            st.error("PDF generation failed. Please ensure fpdf2 is installed and updated.")
 
     if st.session_state.bmi_history:
         with st.expander(f"📊 Measurement history ({len(st.session_state.bmi_history)})"):
-            st.table(st.session_state.bmi_history)
+            st.dataframe(st.session_state.bmi_history, use_container_width=True, hide_index=True)
             if st.button("Clear history"):
                 st.session_state.bmi_history = []
                 st.rerun()
 
-    st.caption("BMI is a general screening measure and does not account for muscle mass, body composition, "
-               "age, or ethnicity. It is not diagnostic on its own.")
+    st.caption("BMI is a screening measure, not a diagnosis. For people under 20, use BMI-for-age assessment; during pregnancy, seek maternity-team guidance.")
     show_footer_disclaimer()
 
 
@@ -1977,7 +1645,7 @@ st.markdown(
     """
     <div style='text-align:center; color:#64748b; padding: 10px 0 24px;'>
         <p>🚨 <b>Emergency Services (India):</b> Dial 102 / 108 (Ambulance) or 112 (National Emergency Number).</p>
-        <p>© 2026 Clinical Tool — built by Md Dilshad Amir using Claude.</p>
+        <p>© 2026 Clinical Tool — built by Md Dilshad Amir.</p>
     </div>
     """,
     unsafe_allow_html=True,
