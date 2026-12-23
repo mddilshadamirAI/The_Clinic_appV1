@@ -1098,7 +1098,7 @@ st.session_state.active_page = selection
 
 st.sidebar.markdown("---")
 st.sidebar.info("👨‍💻 Developed by **Md Dilshad Amir**\n\nFeedback: mddilshadamir@gmail.com")
-st.sidebar.caption("AI status: " + ("Connected" if ai_is_configured() else "API key not configured"))
+st.sidebar.caption("Assistant mode: Built-in responses (no API required)")
 show_emergency_banner_sidebar = st.sidebar.container()
 with show_emergency_banner_sidebar:
     st.markdown(
